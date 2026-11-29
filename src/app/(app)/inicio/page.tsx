@@ -5,6 +5,7 @@ import { paydaysText } from "@/lib/paydays-text";
 import { ChargeRow } from "@/components/calendar/ChargeRow";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { PartnerInvite } from "@/components/home/PartnerInvite";
+import { CopiedPlanNotice } from "@/components/plan/CopiedPlanNotice";
 import { SetupPlanCard } from "@/components/plan/SetupPlanCard";
 import { OptimisticSpent } from "@/components/expense/optimistic";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -123,12 +124,17 @@ export default async function HomePage() {
           <span className="money">{paydaysText(x, o.plan.paydays)}</span><span aria-hidden className="text-ink-3">›</span>
         </Link>
       )}
+      {o.plan.copiedFrom && o.plan.configured && (
+        <CopiedPlanNotice month={o.month} from={o.plan.copiedFrom}>
+          {canEditCharges && <Link href="/plan?reparto=1" className="inline-flex min-h-11 items-center font-medium text-ink-2 underline underline-offset-4">{x("Cambiar reparto")}</Link>}
+        </CopiedPlanNotice>
+      )}
       {/* 1 · Tarjeta principal: abre el Plan */}
       {!o.plan.configured || isGroup ? (
         <div className={cardCls}>
           <p className="t-label">{x("Gastado este mes")}</p>
           <p className="money t-display mt-1">{formatMoney(o.spent, cur, x.locale)}</p>
-          {!o.plan.configured && <div className="mt-4"><SetupPlanCard /></div>}
+          {!o.plan.configured && !o.plan.hasPrevious && <div className="mt-4"><SetupPlanCard /></div>}
         </div>
       ) : (
         <div className={`${cardCls} p-5`}>

@@ -54,7 +54,26 @@ test("las pantallas sin la cabecera de la app y las hojas respetan el margen de 
   await expect.poll(async () => (await box(sheet)).y).toBeGreaterThanOrEqual(TOP);
 });
 
-test("en el navegador (margen 0) la franja de arriba no ocupa nada", async ({ page }) => {
+test("fuera de iOS (margen 0) la franja de arriba no ocupa nada", async ({ page }) => {
   await login(page, ana);
-  expect(await page.evaluate(() => getComputedStyle(document.body.querySelector(":scope > div[aria-hidden]")!).height)).toBe("0px");
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector(".status-strip")!).height)).toBe("0px");
+});
+
+// Chromium no entiende la condición de iOS, así que se comprueba la regla que Safari del iPhone sí aplica
+// (sin instalar, el margen seguro vale 0 y solo una franja con altura tapa lo que pasa bajo la hora y la batería).
+test("en Safari del iPhone sin instalar la franja de arriba siempre tiene altura y el color del fondo", async ({ page }) => {
+  await page.goto("/login");
+  const rules = await page.evaluate(() => {
+    const out: string[] = [];
+    const walk = (list: CSSRuleList, inside: string) => {
+      for (const r of Array.from(list)) {
+        const cond = r instanceof CSSSupportsRule || r instanceof CSSMediaRule ? `${inside} ${r.conditionText}` : inside;
+        if (r instanceof CSSStyleRule && r.selectorText === ".status-strip") out.push(`${cond} | ${r.style.height} | ${r.style.background}`);
+        if ("cssRules" in r) walk((r as CSSGroupingRule).cssRules, cond);
+      }
+    };
+    for (const s of Array.from(document.styleSheets)) walk(s.cssRules, "");
+    return out;
+  });
+  expect(rules.some((r) => /touch-callout/.test(r) && /display-mode: ?browser/.test(r) && /max\(.*safe-area-inset-top.*6px\)/.test(r) && /var\(--bg\)/.test(r)), rules.join("\n")).toBe(true);
 });

@@ -5,7 +5,7 @@ import { getTx } from "@/i18n/tx";
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { z } from "zod";
-import { MAX_AMOUNT_CENTS, addMonths, contributionTargets, isMonthStart, parseToCents, plannedFor } from "@/lib/money";
+import { MAX_AMOUNT_CENTS, contributionTargets, isMonthStart, parseToCents, plannedFor } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { parsePercentToBp, uuidSchema } from "@/lib/validation/spaces";
 import { RULES } from "@/lib/security/rate-limit";
@@ -65,17 +65,20 @@ export async function savePlan(_prev: FormState, fd: FormData): Promise<FormStat
   return { ok: true, message: x("Plan guardado.") };
 }
 
-export async function copyPreviousPlan(_prev: FormState, fd: FormData): Promise<FormState> {
+const resetSchema = z.object({ spaceId: z.uuid(), month }).strict();
+
+/** «Empezar de cero»: quita el reparto copiado de ese mes; no se vuelve a copiar solo. */
+export async function resetPlan(_prev: FormState, fd: FormData): Promise<FormState> {
   const x = await getTx();
-  const spaceId = uuidSchema.safeParse(field(fd, "spaceId"));
-  const m = month.safeParse(field(fd, "month"));
-  if (!spaceId.success || !m.success) return { error: x("Datos no válidos") };
+  const p = resetSchema.safeParse({ spaceId: field(fd, "spaceId"), month: field(fd, "month") });
+  if (!p.success) return { error: x("Datos no válidos") };
   const { supabase, user } = await ctx();
   if (!user) return { error: x("Sesión caducada.") };
-  const { error } = await supabase.rpc("copy_plan", { p_space: spaceId.data, p_from: addMonths(m.data, -1), p_to: m.data });
+  if (!(await allow(RULES.planWrites, user.id))) return { error: x("Demasiados intentos. Espera un rato.") };
+  const { error } = await supabase.rpc("reset_plan", { p_space: p.data.spaceId, p_month: p.data.month });
   if (error) return { error: x(rpcMessage(error)) };
-  revalidatePath("/plan");
-  return { ok: true, message: x("Plan copiado del mes anterior.") };
+  revalidatePath("/", "layout");
+  return { ok: true, message: x("Reparto vaciado.") };
 }
 
 const recurringSchema = z
@@ -162,6 +165,8 @@ export async function generateContributions(_prev: FormState, fd: FormData): Pro
   if (!spaceId.success || !m.success) return { error: x("Datos no válidos") };
   const { supabase, user } = await ctx();
   if (!user) return { error: x("Sesión caducada.") };
+  // Si el mes aún solo enseña el plan anterior, se guarda antes para calcular con sus ingresos previstos
+  await supabase.rpc("continue_plan", { p_space: spaceId.data, p_month: m.data });
   const [{ data: rule }, { data: members }, { data: plan }] = await Promise.all([
     supabase.from("contribution_rules").select("mode, monthly_target_cents, values").eq("space_id", spaceId.data).maybeSingle(),
     supabase.from("space_members").select("id").eq("space_id", spaceId.data),

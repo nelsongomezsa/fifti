@@ -19,6 +19,18 @@ export async function GET(request: NextRequest) {
     ((await admin.from("space_members").select("user_id").eq("space_id", spaceId).in("role", ["owner", "member"]).not("user_id", "is", null)).data ?? []).map((m) => m.user_id as string);
 
   try {
+    // 0. Quien tiene plan de otro mes y aún no de este lo recibe sin abrir la app (se mira cada día; no duplica)
+    const [{ data: earlier }, { data: current }] = await Promise.all([
+      admin.from("monthly_plans").select("space_id").lt("month", month).order("month", { ascending: false }).limit(5000),
+      admin.from("monthly_plans").select("space_id").eq("month", month).not("filled_at", "is", null).limit(5000),
+    ]);
+    const done = new Set((current ?? []).map((p) => p.space_id as string));
+    for (const spaceId of new Set((earlier ?? []).map((p) => p.space_id as string))) {
+      if (done.has(spaceId)) continue;
+      // Un espacio que falle no deja sin plan al resto
+      await loadPlan(admin, spaceId, month).catch((e: unknown) => console.error("[cron notify plan]", e instanceof Error ? e.message : "error"));
+    }
+
     // 1. Gastos fijos que vencen en 1, 3 o 7 días: cada persona recibe el aviso con la antelación que eligió
     const horizon = new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10);
     const { data: due } = await admin.from("recurring_expenses").select("id, space_id, description, next_run").eq("active", true).gte("next_run", tomorrow).lte("next_run", horizon).limit(2000);

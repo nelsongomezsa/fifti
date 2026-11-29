@@ -2,6 +2,11 @@
 
 Historial de Fifti por fechas. Formato libre, del más reciente al más antiguo.
 
+## 2026-11-29
+
+- **El plan continúa solo**: un mes sin plan usa el último, con sus partidas y porcentajes; los ingresos previstos de quien cobra cada cierto tiempo salen de los cobros de ese mes. El mes en curso se guarda al abrirlo o con el cron diario, sin duplicar; los demás solo se enseñan. Aviso «Plan de diciembre copiado de noviembre» con «Cambiar reparto» y «Empezar de cero». «Configura tu plan» queda para cuando no hay ningún plan anterior, y la bienvenida llega rellena con los ingresos que se repiten y los gastos fijos. De paso: guardar el plan ya no pierde el sobrante que pasó del mes anterior. Requiere la migración `20261129000034_plan_continues.sql`.
+- **Cabecera en Safari del iPhone**: sin instalar, el contenido pasaba bajo la hora y la batería al desplazarse; ahora una franja fija hace que Safari rellene la barra de estado.
+
 ## 2026-11-28
 
 - **Dos veces al mes** en ingresos y gastos fijos, eligiendo los dos días (por ejemplo 1 y 15; si el mes no tiene el segundo, su último día). El primero llega como mucho al 27, para que siempre haya dos fechas. Requiere la migración `20261128000033_semimonthly.sql`.

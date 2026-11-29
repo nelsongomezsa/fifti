@@ -8,16 +8,17 @@ import { formatMoney, parseToCents } from "@/lib/money";
 import { suggestCategory } from "@/lib/nl/parse";
 import { matchRule, type CategoryRule } from "@/lib/rules/match";
 import { parsePercentToBp } from "@/lib/validation/spaces";
+import { suggestedSplit } from "@/lib/welcome";
 import { savePlan, saveRecurring } from "@/server/actions/plan";
 import { changeSpaceCurrency } from "@/server/actions/currency";
 import { CurrencySelect } from "@/components/money/CurrencySelect";
 import { CTX_CACHE_KEY } from "@/components/nav/PlusButton";
 
 type Member = { id: string; name: string; mine: boolean };
-type Fund = { id: string; name: string; color: string; suggested: number | null };
+type Fund = { id: string; name: string; color: string; suggested: number | null; fixed: boolean };
 
 /** Bienvenida en 2 pasos: ingresos del mes y plan sugerido editable. Se guarda con la misma acción (y validación) que el plan normal. */
-export function WelcomePlan({ initialStep = 1, categories = [], rules = [], spaceId, month, currency, suggestedCurrency, canChangeCurrency = false, members, funds }: { initialStep?: 1 | 2 | 3 | 4; categories?: { id: string; name: string }[]; rules?: CategoryRule[]; spaceId: string; month: string; currency: string; suggestedCurrency?: string; canChangeCurrency?: boolean; members: Member[]; funds: Fund[] }) {
+export function WelcomePlan({ initialStep = 1, initialIncome = {}, fixedCents: knownFixed = 0,categories = [], rules = [], spaceId, month, currency, suggestedCurrency, canChangeCurrency = false, members, funds }: { initialStep?: 1 | 2 | 3 | 4; initialIncome?: Record<string, string>; fixedCents?: number;categories?: { id: string; name: string }[]; rules?: CategoryRule[]; spaceId: string; month: string; currency: string; suggestedCurrency?: string; canChangeCurrency?: boolean; members: Member[]; funds: Fund[] }) {
   const x = useTx();
   const router = useRouter();
   const [chosenCurrency, setChosenCurrency] = useState(suggestedCurrency ?? currency);
@@ -33,6 +34,7 @@ export function WelcomePlan({ initialStep = 1, categories = [], rules = [], spac
       if (!r.ok) return setCurrencyErr(r.error ?? x("No se ha podido completar."));
       try { localStorage.removeItem(CTX_CACHE_KEY); } catch { /* sin almacenamiento */ }
     }
+    if (knownFixed > 0) setPct(suggestedSplit(funds, knownFixed, total));
     setStep(2);
   };
   const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep);
@@ -40,7 +42,7 @@ export function WelcomePlan({ initialStep = 1, categories = [], rules = [], spac
   const [accErr, setAccErr] = useState<string | null>(null);
   const [fixed, setFixed] = useState({ description: "", amount: "", day: "1" });
   const [fixedState, fixedAction, fixedPending] = useActionState(saveRecurring, {});
-  const [income, setIncome] = useState<Record<string, string>>({});
+  const [income, setIncome] = useState<Record<string, string>>(initialIncome);
   const [pct, setPct] = useState<Record<string, string>>(() => Object.fromEntries(funds.map((f) => [f.id, f.suggested === null ? "" : String(f.suggested)])));
   const [state, formAction, pending] = useActionState(savePlan, {});
 
@@ -56,9 +58,10 @@ export function WelcomePlan({ initialStep = 1, categories = [], rules = [], spac
   // Plan guardado → tercer paso (primer gasto fijo); gasto fijo guardado → Inicio
   useEffect(() => {
     if (!state.ok) return;
-    const t = setTimeout(() => setStep(3), 500);
+    // Con gastos fijos ya apuntados no se vuelve a pedir el primero
+    const t = setTimeout(() => setStep(knownFixed > 0 ? 4 : 3), 500);
     return () => clearTimeout(t);
-  }, [state.ok]);
+  }, [state.ok, knownFixed]);
   useEffect(() => {
     if (!fixedState.ok) return;
     const t = setTimeout(() => setStep(4), 500);
@@ -151,6 +154,7 @@ export function WelcomePlan({ initialStep = 1, categories = [], rules = [], spac
       ) : (
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (step2Ok) submit(); }}>
           <p className="text-sm text-ink-2">{x("Una propuesta de partida: 50 % fijos, 30 % día a día y ocio, 20 % ahorro. Edítala a tu gusto.")}</p>
+          {knownFixed > 0 && <p className="text-sm text-ink-2">{x("Tus gastos fijos suman al mes:")}{" "}<span className="money font-mono text-ink">{formatMoney(knownFixed, currency, x.locale)}</span></p>}
           <ul className="flex flex-col gap-2">
             {funds.map((f, i) => (
               <li key={f.id} className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2">

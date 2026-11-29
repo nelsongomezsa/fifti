@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addMonths, plannedFor, sumByFund } from "@/lib/money";
+import { addMonths, monthStart, plannedFor, sumByFund } from "@/lib/money";
 import { monthIncome, pendingPaydays } from "@/lib/paydays";
 import { sumIn } from "@/server/fx";
 import { loadIncomeRules } from "@/server/income-rules";
@@ -18,17 +18,41 @@ export type PlanData = {
   totalSpent: number;
   /** Hay un plan con al menos un fondo asignado. Sin plan no se muestran porcentajes ni rojos. */
   configured: boolean;
+  /** Mes del que se ha copiado el reparto y que nadie ha cambiado todavía (para el aviso) */
+  copiedFrom: string | null;
+  /** Hay un plan de un mes anterior: sin él, y solo entonces, se enseña «Configura tu plan» */
+  hasPrevious: boolean;
   /** Ingreso del mes con el que se reparte y se prevé: incluye los cobros repetidos que aún faltan */
   income: number;
   /** Cobros del mes de los ingresos que se repiten (hechos y por llegar), en la moneda en que se cobran si es una sola */
   paydays: { count: number; cents: number; currency: string; approximate: boolean } | null;
 };
 
-/** Datos del plan de un mes: previsto, ingresos reales y gasto por fondo. Todo por RLS. */
+type IncomeRow = { member_id: string; expected_cents: number };
+type AllocationRow = { fund_id: string; mode: "percent" | "amount"; value: number; planned_cents: number; carry_cents: number };
+type PlanRow = {
+  id: string; month: string; status: "draft" | "active" | "closed"; notes: string | null; filled_at: string | null; copied_from: string | null;
+  plan_incomes: IncomeRow[] | null; plan_allocations: AllocationRow[] | null;
+};
+
+const PLAN_COLUMNS = "id, month, status, notes, filled_at, copied_from, plan_incomes(member_id, expected_cents), plan_allocations(fund_id, mode, value, planned_cents, carry_cents)";
+/** Un plan cuenta como tal si reparte algo: la fila que solo lleva el sobrante del mes anterior, no. */
+const hasSplit = (rows: AllocationRow[] | null | undefined) => !!rows?.some((a) => a.value > 0 || a.planned_cents > 0);
+
+/** El último plan con reparto anterior a ese mes. */
+async function previousPlan(supabase: SupabaseClient, spaceId: string, month: string): Promise<PlanRow | null> {
+  const { data } = await supabase.from("monthly_plans").select(PLAN_COLUMNS).eq("space_id", spaceId).lt("month", month).order("month", { ascending: false }).limit(24);
+  return ((data ?? []) as unknown as PlanRow[]).find((p) => hasSplit(p.plan_allocations)) ?? null;
+}
+
+/**
+ * Datos del plan de un mes: previsto, ingresos reales y gasto por fondo. Todo por RLS.
+ * Un mes sin reparto propio usa el último plan anterior; si es el mes en curso, además lo guarda (una sola vez).
+ */
 export async function loadPlan(supabase: SupabaseClient, spaceId: string, month: string, extraByFund: Record<string, number> = {}, opts: { uncategorizedToDaily?: boolean } = {}): Promise<PlanData> {
   const next = addMonths(month, 1);
-  const [{ data: plan }, { data: members }, { data: funds }, { data: cats }, { data: incomes }, { data: expenses }] = await Promise.all([
-    supabase.from("monthly_plans").select("id, status, notes, plan_incomes(member_id, expected_cents), plan_allocations(fund_id, mode, value, planned_cents, carry_cents)").eq("space_id", spaceId).eq("month", month).maybeSingle(),
+  const [{ data: planData }, { data: members }, { data: funds }, { data: cats }, { data: incomes }, { data: expenses }] = await Promise.all([
+    supabase.from("monthly_plans").select(PLAN_COLUMNS).eq("space_id", spaceId).eq("month", month).maybeSingle(),
     supabase.from("space_members").select("id, user_id, display_name, role").eq("space_id", spaceId).order("joined_at"),
     supabase.from("funds").select("id, name, kind, color, rollover, system_key, linked_space_id").eq("space_id", spaceId).order("position"),
     supabase.from("categories").select("id, fund_id").eq("space_id", spaceId),
@@ -36,8 +60,19 @@ export async function loadPlan(supabase: SupabaseClient, spaceId: string, month:
     supabase.from("expenses").select("category_id, amount_base_cents").eq("space_id", spaceId).gte("spent_at", month).lt("spent_at", next).limit(5000),
   ]);
   // Ingresos previstos y asignaciones llegan en la misma consulta del plan (antes eran dos rondas más)
-  const pi = (plan as { plan_incomes?: { member_id: string; expected_cents: number }[] } | null)?.plan_incomes ?? [];
-  const pa = (plan as { plan_allocations?: { fund_id: string; mode: "percent" | "amount"; value: number; planned_cents: number; carry_cents: number }[] } | null)?.plan_allocations ?? [];
+  const plan = planData as unknown as PlanRow | null;
+  let pi = plan?.plan_incomes ?? [];
+  let pa = plan?.plan_allocations ?? [];
+  const previous = hasSplit(pa) ? null : await previousPlan(supabase, spaceId, month);
+  // Se continúa el plan si el mes no tiene reparto propio, ni está cerrado, ni se vació a propósito
+  const continues = !!previous && plan?.status !== "closed" && !plan?.filled_at;
+  if (continues) {
+    const carry = new Map(pa.map((a) => [a.fund_id, a.carry_cents]));
+    const copied = (previous.plan_allocations ?? []).filter((a) => a.value > 0 || a.planned_cents > 0);
+    const ids = new Set(copied.map((a) => a.fund_id));
+    pa = [...copied.map((a) => ({ ...a, carry_cents: carry.get(a.fund_id) ?? 0 })), ...pa.filter((a) => !ids.has(a.fund_id))];
+    pi = previous.plan_incomes ?? [];
+  }
 
   const catToFund = new Map((cats ?? []).map((c) => [c.id, c.fund_id as string]));
   const sums = sumByFund((expenses ?? []).map((e) => ({ categoryId: e.category_id as string | null, cents: e.amount_base_cents as number })), catToFund);
@@ -53,19 +88,30 @@ export async function loadPlan(supabase: SupabaseClient, spaceId: string, month:
   for (const i of incomes ?? []) actual[i.member_id] = (actual[i.member_id] ?? 0) + i.amount_cents;
   const expected: Record<string, number> = Object.fromEntries(pi.map((r) => [r.member_id, r.expected_cents]));
   const { pending, repeating, paydays } = await loadPaydays(supabase, spaceId, month, incomes ?? []);
+  // Quien tiene cobros que se repiten prevé los de ESE mes (2 o 3 si es cada dos semanas), no la cifra del mes anterior
+  const fromPaydays: IncomeRow[] = plan?.status === "closed" ? [] : [...repeating].map((id) => ({ member_id: id, expected_cents: (actual[id] ?? 0) + (pending[id] ?? 0) }));
+  for (const r of fromPaydays) expected[r.member_id] = r.expected_cents;
   const income = monthIncome((members ?? []).map((m) => m.id), actual, expected, pending, repeating);
+
+  let planId = plan?.id ?? null;
+  // El mes en curso se guarda; los demás solo se enseñan. La función no duplica aunque se llame varias veces
+  if (continues && month === monthStart(new Date())) {
+    const { data: saved } = await supabase.rpc("continue_plan", { p_space: spaceId, p_month: month, p_incomes: fromPaydays });
+    planId = (saved as string | null) ?? planId;
+  }
   const allocations: PlanData["allocations"] = Object.fromEntries(pa.map((a) => [a.fund_id, { mode: a.mode, value: a.value, planned: a.planned_cents, carry: a.carry_cents }]));
   // Con cobros que se repiten, las partidas por % salen de lo que de verdad entra este mes. Un mes cerrado no se recalcula.
-  if (repeating.size > 0 && plan && plan.status !== "closed") {
+  if (repeating.size > 0 && (plan || continues) && plan?.status !== "closed") {
     for (const p of plannedFor(income, pa.map((a) => ({ fundId: a.fund_id, mode: a.mode, value: a.value })))) {
       if (allocations[p.fundId]!.mode === "percent") allocations[p.fundId]!.planned = p.plannedCents;
     }
   }
   return {
-    month, plan: plan ? { id: plan.id, status: plan.status, notes: plan.notes } as PlanData["plan"] : null,
+    month, plan: planId ? { id: planId, status: plan?.status ?? "active", notes: plan?.notes ?? previous?.notes ?? null } : null,
     members: members ?? [], funds: funds ?? [],
     expected, actual, allocations,
-    spentByFund, uncategorized: sums.get(null) ?? 0, totalSpent, configured: !!plan && pa.length > 0, income, paydays,
+    spentByFund, uncategorized: sums.get(null) ?? 0, totalSpent, configured: hasSplit(pa), income, paydays,
+    copiedFrom: continues ? previous.month : plan?.copied_from ?? null, hasPrevious: !!previous || hasSplit(pa),
   };
 }
 

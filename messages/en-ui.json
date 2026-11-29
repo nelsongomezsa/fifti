@@ -1408,5 +1408,13 @@
   "Las categorías propias se borran, no se ocultan": "Your own categories are deleted, not hidden",
   "Esa partida la usa Fifti y no se puede borrar": "Fifti uses that budget line, so it can't be deleted",
   "Esa partida está en un mes cerrado: reábrelo para borrarla": "That budget line is in a closed month: reopen it to delete it",
-  "Quien creó el espacio no puede salir: puede borrarlo": "Whoever created the space can't leave it: they can delete it"
+  "Quien creó el espacio no puede salir: puede borrarlo": "Whoever created the space can't leave it: they can delete it",
+  "Plan copiado": "Plan copied",
+  "Plan de {mes} copiado de {origen}": "{mes} plan copied from {origen}",
+  "Empezar de cero": "Start from scratch",
+  "Se quita el reparto copiado de este mes. Lo apuntado y el sobrante que pasó no cambian.": "This removes the split copied into this month. What you've logged and the carried-over leftover stay as they are.",
+  "Vaciar el reparto": "Clear the split",
+  "Reparto vaciado.": "Split cleared.",
+  "Este mes no tiene reparto. Ponlo en «Cambiar reparto».": "This month has no split yet. Set it with “Change split”.",
+  "Tus gastos fijos suman al mes:": "Your fixed expenses add up to, per month:"
 }

@@ -4,8 +4,8 @@ import { useState } from "react";
 import { SheetShell } from "./SheetShell";
 
 /** Botón que abre una hoja inferior con su contenido (sustituye a los <details> con triángulo). */
-export function SheetButton({ label, title, children, tone = "plain", className }: { label: string; title?: string; children: React.ReactNode; tone?: "plain" | "accent"; className?: string }) {
-  const [open, setOpen] = useState(false);
+export function SheetButton({ label, title, children, tone = "plain", className, defaultOpen = false }: { label: string; title?: string; children: React.ReactNode; tone?: "plain" | "accent"; className?: string; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog"

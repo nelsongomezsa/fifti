@@ -9,6 +9,7 @@ import { ActionForm, inputClass } from "@/components/ui/ActionForm";
 import { rotationPayer } from "@/lib/calendar";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ScrollToHash } from "@/components/ui/ScrollToHash";
+import { CopiedPlanNotice } from "@/components/plan/CopiedPlanNotice";
 import { SetupPlanCard } from "@/components/plan/SetupPlanCard";
 import { SavingsTab } from "@/components/plan/SavingsTab";
 import { SheetButton } from "@/components/ui/SheetButton";
@@ -16,7 +17,7 @@ import { ViewInCurrency } from "@/components/money/ViewInCurrency";
 import { detectSubscriptions } from "@/lib/detect";
 import { addMonths, currencySymbol, formatMoney,fundLeftover, isMonthStart, monthOutlook, monthStart, summarizeFund } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { closePlan, copyPreviousPlan, generateContributions,markContributionPaid, reopenPlan, saveContributionRule, savePlan, saveRecurring } from "@/server/actions/plan";
+import { closePlan, generateContributions,markContributionPaid, reopenPlan, resetPlan, saveContributionRule, savePlan, saveRecurring } from "@/server/actions/plan";
 import { loadMirrorByFund, loadPlan } from "@/server/plan";
 import { paydaysText } from "@/lib/paydays-text";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
@@ -27,7 +28,7 @@ const pctText = (bp: number) => (bp / 100).toFixed(2).replace(".", ",");
 const centsText = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 const FREQ = { weekly: "Semanal", biweekly: "Quincenal", semimonthly: "Dos veces al mes", monthly: "Mensual", quarterly: "Trimestral", yearly: "Anual" } as const;
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ mes?: string; vista?: string }> }) {
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ mes?: string; vista?: string; reparto?: string }> }) {
   const [x, sp, user, spaces] = await Promise.all([getTx(), searchParams, requireUser(), listMySpaces()]);
   const active = await getActiveSpace(spaces);
   if (!active) return null;
@@ -65,6 +66,37 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const incomeMonth = d.income;
   const plannedTotal = rows.reduce((a, { row }) => a + row.planned, 0);
 
+  // El mismo formulario se abre desde el botón de abajo y desde el aviso del mes copiado
+  const splitForm = (
+    <ActionForm action={savePlan} optimistic submit={x("Guardar plan")} className="mt-3 flex flex-col gap-3">
+      <input type="hidden" name="spaceId" value={active.id} /><input type="hidden" name="month" value={month} />
+      <h3 className="text-sm text-ink-3">{x("Ingresos previstos")}</h3>
+      {d.members.map((m) => (
+        <label key={m.id} className="flex items-center justify-between gap-3 text-sm text-ink-2">
+          {m.display_name}
+          <input name={`inc_${m.id}`} inputMode="decimal" defaultValue={d.expected[m.id] !== undefined ? centsText(d.expected[m.id]!) : ""} placeholder="0,00" aria-label={`Ingreso previsto de ${m.display_name}`}
+            className="min-h-11 w-32 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" />
+        </label>
+      ))}
+      <h3 className="mt-2 text-sm text-ink-3">{x("Fondos (% de los ingresos o importe fijo)")}</h3>
+      {d.funds.map((f) => {
+        const a = d.allocations[f.id];
+        return (
+          <div key={f.id} className="flex items-center justify-between gap-2 text-sm text-ink-2">
+            <span className="min-w-0 flex-1 truncate">{f.name}</span>
+            <select name={`mode_${f.id}`} defaultValue={a?.mode ?? "percent"} aria-label={`Tipo de ${f.name}`} className="min-h-11 rounded-card border border-border bg-surface-2 px-2 text-ink">
+              <option value="percent">%</option><option value="amount">{currencySymbol(cur, x.locale)}</option>
+            </select>
+            <input name={`val_${f.id}`} inputMode="decimal" defaultValue={a ? (a.mode === "percent" ? pctText(a.value) : centsText(a.value)) : ""} placeholder="0" aria-label={`Valor de ${f.name}`}
+              className="min-h-11 w-24 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" />
+          </div>
+        );
+      })}
+      <textarea name="notes" maxLength={500} defaultValue={d.plan?.notes ?? ""} placeholder={x("Notas del mes")} aria-label={x("Notas")} className={`${inputClass} py-3`} />
+    </ActionForm>
+  );
+  const noticeButton = "inline-flex min-h-11 items-center text-sm font-medium text-ink-2 underline underline-offset-4";
+
   return (
     <section className="flex flex-col gap-6 pt-2">
       <ScrollToHash />
@@ -84,6 +116,21 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
       {tab === "presupuesto" && (
         <>
+      {d.copiedFrom && d.configured && (
+        <CopiedPlanNotice month={month} from={d.copiedFrom}>
+          {canEdit && (
+            <>
+              <SheetButton label={x("Cambiar reparto")} title={x("Cambiar reparto")} className={noticeButton}>{splitForm}</SheetButton>
+              <SheetButton label={x("Empezar de cero")} className={noticeButton}>
+                <p className="mt-2 text-sm text-ink-2">{x("Se quita el reparto copiado de este mes. Lo apuntado y el sobrante que pasó no cambian.")}</p>
+                <ActionForm action={resetPlan} submit={x("Vaciar el reparto")} className="mt-3 flex flex-col gap-3">
+                  <input type="hidden" name="spaceId" value={active.id} /><input type="hidden" name="month" value={month} />
+                </ActionForm>
+              </SheetButton>
+            </>
+          )}
+        </CopiedPlanNotice>
+      )}
       {d.configured ? (
         <>
           <div className="rounded-card border border-border bg-surface p-5">
@@ -128,39 +175,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           {d.uncategorized > 0 && <p className="text-sm text-ink-3">{x("Sin categoría:")}{" "}<span className="money font-mono">{formatMoney(d.uncategorized, cur, x.locale)}</span></p>}
           <Link href={`/espacio/${active.id}/fondos`} className="flex min-h-11 items-center self-start text-sm text-ink-2">{x("Partidas y categorías ›")}</Link>
         </>
+      ) : d.hasPrevious ? (
+        <p className="rounded-card border border-border bg-surface p-5 text-sm text-ink-2">{x("Este mes no tiene reparto. Ponlo en «Cambiar reparto».")}</p>
       ) : (
         <SetupPlanCard />
       )}
 
           <div className="flex flex-wrap gap-3">
       {canEdit && (
-        <SheetButton label={x("Cambiar reparto")} title={x("Cambiar reparto")}>
-          <ActionForm action={savePlan} optimistic submit={x("Guardar plan")} className="mt-3 flex flex-col gap-3">
-            <input type="hidden" name="spaceId" value={active.id} /><input type="hidden" name="month" value={month} />
-            <h3 className="text-sm text-ink-3">{x("Ingresos previstos")}</h3>
-            {d.members.map((m) => (
-              <label key={m.id} className="flex items-center justify-between gap-3 text-sm text-ink-2">
-                {m.display_name}
-                <input name={`inc_${m.id}`} inputMode="decimal" defaultValue={d.expected[m.id] !== undefined ? centsText(d.expected[m.id]!) : ""} placeholder="0,00" aria-label={`Ingreso previsto de ${m.display_name}`}
-                  className="min-h-11 w-32 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" />
-              </label>
-            ))}
-            <h3 className="mt-2 text-sm text-ink-3">{x("Fondos (% de los ingresos o importe fijo)")}</h3>
-            {d.funds.map((f) => {
-              const a = d.allocations[f.id];
-              return (
-                <div key={f.id} className="flex items-center justify-between gap-2 text-sm text-ink-2">
-                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                  <select name={`mode_${f.id}`} defaultValue={a?.mode ?? "percent"} aria-label={`Tipo de ${f.name}`} className="min-h-11 rounded-card border border-border bg-surface-2 px-2 text-ink">
-                    <option value="percent">%</option><option value="amount">{currencySymbol(cur, x.locale)}</option>
-                  </select>
-                  <input name={`val_${f.id}`} inputMode="decimal" defaultValue={a ? (a.mode === "percent" ? pctText(a.value) : centsText(a.value)) : ""} placeholder="0" aria-label={`Valor de ${f.name}`}
-                    className="min-h-11 w-24 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" />
-                </div>
-              );
-            })}
-            <textarea name="notes" maxLength={500} defaultValue={d.plan?.notes ?? ""} placeholder={x("Notas del mes")} aria-label={x("Notas")} className={`${inputClass} py-3`} />
-          </ActionForm>
+        <SheetButton label={x("Cambiar reparto")} title={x("Cambiar reparto")} defaultOpen={sp.reparto === "1"}>
+          {splitForm}
         </SheetButton>
       )}
 
