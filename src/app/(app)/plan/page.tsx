@@ -22,7 +22,7 @@ import { loadMirrorByFund, loadPlan } from "@/server/plan";
 import { paydaysText } from "@/lib/paydays-text";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Plan" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Plan") });
 
 const pctText = (bp: number) => (bp / 100).toFixed(2).replace(".", ",");
 const centsText = (c: number) => (c / 100).toFixed(2).replace(".", ",");
@@ -74,7 +74,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       {d.members.map((m) => (
         <label key={m.id} className="flex items-center justify-between gap-3 text-sm text-ink-2">
           {m.display_name}
-          <input name={`inc_${m.id}`} inputMode="decimal" defaultValue={d.expected[m.id] !== undefined ? centsText(d.expected[m.id]!) : ""} placeholder="0,00" aria-label={`Ingreso previsto de ${m.display_name}`}
+          <input name={`inc_${m.id}`} inputMode="decimal" defaultValue={d.expected[m.id] !== undefined ? centsText(d.expected[m.id]!) : ""} placeholder="0,00" aria-label={`${x("Ingreso previsto de")} ${m.display_name}`}
             className="min-h-11 w-32 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" />
         </label>
       ))}
@@ -84,10 +84,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         return (
           <div key={f.id} className="flex items-center justify-between gap-2 text-sm text-ink-2">
             <span className="min-w-0 flex-1 truncate">{f.name}</span>
-            <select name={`mode_${f.id}`} defaultValue={a?.mode ?? "percent"} aria-label={`Tipo de ${f.name}`} className="min-h-11 rounded-card border border-border bg-surface-2 px-2 text-ink">
+            <select name={`mode_${f.id}`} defaultValue={a?.mode ?? "percent"} aria-label={`${x("Tipo de")} ${f.name}`} className="min-h-11 rounded-card border border-border bg-surface-2 px-2 text-ink">
               <option value="percent">%</option><option value="amount">{currencySymbol(cur, x.locale)}</option>
             </select>
-            <input name={`val_${f.id}`} inputMode="decimal" defaultValue={a ? (a.mode === "percent" ? pctText(a.value) : centsText(a.value)) : ""} placeholder="0" aria-label={`Valor de ${f.name}`}
+            <input name={`val_${f.id}`} inputMode="decimal" defaultValue={a ? (a.mode === "percent" ? pctText(a.value) : centsText(a.value)) : ""} placeholder="0" aria-label={`${x("Valor de")} ${f.name}`}
               className="min-h-11 w-24 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" />
           </div>
         );
@@ -177,9 +177,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </>
       ) : d.hasPrevious ? (
         <p className="rounded-card border border-border bg-surface p-5 text-sm text-ink-2">{x("Este mes no tiene reparto. Ponlo en «Cambiar reparto».")}</p>
-      ) : (
+      ) : active.kind !== "group" ? (
         <SetupPlanCard />
-      )}
+      ) : canEdit ? (
+        <SetupPlanCard>
+          <SheetButton label={x("Empezar")} title={x("Cambiar reparto")} className="mt-4 inline-flex min-h-12 items-center rounded-full bg-accent px-6 font-semibold text-on-accent">{splitForm}</SheetButton>
+        </SetupPlanCard>
+      ) : null}
 
           <div className="flex flex-wrap gap-3">
       {canEdit && (
@@ -204,7 +208,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               return (
                 <label key={f.id} className="flex items-center justify-between gap-3 text-sm text-ink-2">
                   <span>{f.name} <span className="money font-mono text-ink">{formatMoney(left, cur, x.locale)}</span></span>
-                  <select name={`act_${f.id}`} defaultValue={f.rollover ? "rollover" : "free"} disabled={left <= 0} aria-label={`Qué hacer con el sobrante de ${f.name}`} className="min-h-11 rounded-card border border-border bg-surface-2 px-2 text-ink">
+                  <select name={`act_${f.id}`} defaultValue={f.rollover ? "rollover" : "free"} disabled={left <= 0} aria-label={`${x("Qué hacer con el sobrante de")} ${f.name}`} className="min-h-11 rounded-card border border-border bg-surface-2 px-2 text-ink">
                     <option value="rollover">{x("Pasa al mes siguiente")}</option><option value="free">{x("Queda libre")}</option>{goals?.map((g) => <option key={g.id} value={`goal:${g.id}`}>{x("A la meta:")}{" "}{g.name}</option>)}
                   </select>
                 </label>
@@ -232,7 +236,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 {d.members.map((m) => (
                   <label key={m.id} className="flex items-center justify-between gap-3 text-sm text-ink-2">{m.display_name}
                     <input name={`rv_${m.id}`} inputMode="decimal" defaultValue={rule?.values && (rule.values as Record<string, number>)[m.id] !== undefined ? String((rule.values as Record<string, number>)[m.id]! / 100).replace(".", ",") : ""}
-                      aria-label={`Valor de ${m.display_name}`} className="min-h-11 w-28 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" /></label>
+                      aria-label={`${x("Valor de")} ${m.display_name}`} className="min-h-11 w-28 rounded-card border border-border bg-surface-2 px-3 text-right font-mono text-ink" /></label>
                 ))}
               </ActionForm>
               <ActionForm action={generateContributions} submit={x("Calcular aportaciones del mes")} tone="plain" className="mt-3 flex flex-col gap-2">

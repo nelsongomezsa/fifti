@@ -2,7 +2,7 @@ import { getTx } from "@/i18n/tx";
 import type { Metadata } from "next";
 import { Logo } from "@/components/brand/Logo";
 
-export const metadata: Metadata = { title: "Sin conexión" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Sin conexión") });
 
 export default async function OfflinePage() {
   const x = await getTx();

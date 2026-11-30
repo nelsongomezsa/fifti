@@ -70,7 +70,7 @@ test("editar un gasto y borrarlo con la confirmación de la app", async ({ page 
   await page.waitForTimeout(600);
   expect(new URL(page.url()).search).toBe("");
   await page.getByRole("button", { name: "Editar", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Nuevo gasto" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Editar gasto" })).toBeVisible();
   await page.getByLabel("Concepto").fill("Cena con amigas");
   await page.getByRole("button", { name: /^Guardar/ }).last().click();
   await expect(page.getByRole("heading", { name: "Cena con amigas" })).toBeVisible();

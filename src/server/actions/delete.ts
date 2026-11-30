@@ -10,6 +10,7 @@ import { allow } from "@/lib/security/user-limit";
 import { createClient } from "@/lib/supabase/server";
 import { deleteExpense } from "@/server/actions/expenses";
 import { rpcMessage } from "@/server/rpc-error";
+import { markSheetStale } from "@/server/sheet-stale";
 
 export type DeleteResult = { ok: boolean; error?: string };
 
@@ -29,7 +30,9 @@ async function remove(input: unknown): Promise<DeleteResult> {
   const { error } = p.data.kind === "income_rule"
     ? await supabase.rpc("delete_income_rule", { p_id: p.data.id })
     : await supabase.rpc("delete_item", { p_kind: p.data.kind, p_id: p.data.id });
-  return error ? { ok: false, error: x(rpcMessage(error)) } : { ok: true };
+  if (error) return { ok: false, error: x(rpcMessage(error)) };
+  await markSheetStale();
+  return { ok: true };
 }
 
 /** Borrar sin moverse de pantalla (listas). Quien llama refresca. */

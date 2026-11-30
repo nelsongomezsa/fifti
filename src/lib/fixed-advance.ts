@@ -14,6 +14,10 @@ export function daysBetween(fromIso: string, toIso: string): number {
 export const usersForLead = (prefs: { userId: string; advance: number | null }[], userIds: string[], daysLeft: number): string[] =>
   userIds.filter((u) => toAdvance(prefs.find((p) => p.userId === u)?.advance) === daysLeft);
 
+/** Con ajuste propio del gasto (`remindDays`), manda este: 0 = nadie, y 1, 3 o 7 = todos ese día. Sin él, cada cual con lo suyo. */
+export const usersForExpense = (remindDays: number | null, prefs: { userId: string; advance: number | null }[], userIds: string[], daysLeft: number): string[] =>
+  remindDays === null ? usersForLead(prefs, userIds, daysLeft) : remindDays === daysLeft ? userIds : [];
+
 /** Texto del aviso: dice el nombre del gasto y cuándo vence, sin importe (nada de dinero en la pantalla de bloqueo). */
 export const fixedExpensePayload = (name: string, daysLeft: number): ((t: Translate) => PushPayload) => (t) => ({
   title: "Fifti",

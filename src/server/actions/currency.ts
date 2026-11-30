@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { markSheetStale } from "@/server/sheet-stale";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getTx } from "@/i18n/tx";
@@ -56,6 +57,7 @@ export async function changeSpaceCurrency(input: unknown): Promise<CurrencyResul
   if (!(await ensureRates(needs))) return { ok: false, error: x("No hemos podido obtener todos los tipos de cambio. No se ha cambiado nada.") };
   const { error } = await supabase.rpc("change_space_currency", { p_space_id: spaceId, p_currency: currency });
   if (error) return { ok: false, error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -24,10 +24,12 @@ import { loadAccounts } from "@/server/accounts";
 import { loadLoans, loanTotals } from "@/server/loans";
 import { ViewInCurrency } from "@/components/money/ViewInCurrency";
 import { sumIn } from "@/server/fx";
+import { ArrowRightLeft, Users, Wallet } from "lucide-react";
+import { latestMovements } from "@/server/movements";
 import { loadOverview, startSeries } from "@/server/overview";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Inicio" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Inicio") });
 
 export default async function HomePage() {
   const [x, user, spaces, t, locale] = await Promise.all([getTx(), requireUser(), listMySpaces(), getTranslations("home"), getLocale()]);
@@ -38,8 +40,10 @@ export default async function HomePage() {
 
   // La serie de 6 meses arranca ya, pero no bloquea las cifras: la gráfica y la variación llegan después (Suspense)
   const seriesP = startSeries(supabase, active.id, active.kind);
+  // Los traspasos de «Últimos movimientos» necesitan las cuentas, así que esas dos van encadenadas
+  const accountsP = user.is_anonymous ? Promise.resolve([]) : loadAccounts(supabase, user.id);
   // Resumen, saldo del grupo y presupuesto del día no dependen entre sí: se piden a la vez.
-  const [o, balance, budget, loanRows, { data: recRows }, { data: skipRows }, { data: recent }, accounts, { data: fundAcc }, { data: monthIncomes }, { data: splitDone }, { data: pendingInvites }] = await Promise.all([
+  const [o, balance, budget, loanRows, { data: recRows }, { data: skipRows }, recent, accounts,{ data: fundAcc }, { data: monthIncomes }, { data: splitDone }, { data: pendingInvites }] = await Promise.all([
     loadOverview(supabase, active.id, active.kind, undefined, undefined, x.locale, true),
     active.kind !== "personal" ? loadSpaceBalance(supabase, active.id) : Promise.resolve(null),
     (async () => {
@@ -56,8 +60,8 @@ export default async function HomePage() {
     active.kind === "personal" && !user.is_anonymous ? loadLoans(supabase, user.id) : Promise.resolve([]),
     supabase.from("recurring_expenses").select("id, description, amount_cents, frequency, day, day2, next_run, categories(system_key, funds(color))").eq("space_id", active.id).eq("active", true),
     supabase.from("recurring_skips").select("recurring_id, skip_on"),
-    supabase.from("expenses").select("id, description, spent_at, amount_cents, currency, categories(system_key, funds(color))").eq("space_id", active.id).order("spent_at", { ascending: false }).order("created_at", { ascending: false }).limit(3),
-    user.is_anonymous ? Promise.resolve([]) : loadAccounts(supabase, user.id),
+    accountsP.then((list) => latestMovements(supabase, x, active, list)),
+    accountsP,
     supabase.from("funds").select("id, account_id").eq("space_id", active.id),
     supabase.from("incomes").select("account_id, source").eq("space_id", active.id).gte("received_at", monthStart(new Date())),
     supabase.from("account_transfers").select("to_account, amount_cents").eq("source", "payroll_split").gte("transfer_date", monthStart(new Date())),
@@ -71,7 +75,6 @@ export default async function HomePage() {
   const whenLabel = (iso: string) => { const d = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000); return d === 0 ? x("Hoy") : d === 1 ? x("Mañana") : new Date(`${iso}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", timeZone: "UTC" }); };
   const monthName = new Date(`${o.month}T00:00:00Z`).toLocaleDateString(locale, { month: "long", timeZone: "UTC" });
   const pctText = (bp: number) => `${(bp / 100).toFixed(0)} %`;
-  const hasData = o.income > 0 || o.spent > 0;
 
   let transfer: { from: string; to: string; amountCents: number } | null = null;
   let transferMine: "owed" | "owe" | null = null;
@@ -134,7 +137,8 @@ export default async function HomePage() {
         <div className={cardCls}>
           <p className="t-label">{x("Gastado este mes")}</p>
           <p className="money t-display mt-1">{formatMoney(o.spent, cur, x.locale)}</p>
-          {!o.plan.configured && !o.plan.hasPrevious && <div className="mt-4"><SetupPlanCard /></div>}
+          {/* En un grupo no hay bienvenida: «Empezar» abre «Cambiar reparto» (quien no puede editar no ve el aviso) */}
+          {!o.plan.configured && !o.plan.hasPrevious && (!isGroup || canEditCharges) && <div className="mt-4"><SetupPlanCard href={isGroup ? "/plan?reparto=1" : "/bienvenida"} /></div>}
         </div>
       ) : (
         <div className={`${cardCls} p-5`}>
@@ -166,7 +170,11 @@ export default async function HomePage() {
 
       {fromId && splitItems.length > 0 && <PayrollSplitCard currency={cur} fromId={fromId} fromName={accById.get(fromId)?.name ?? ""} items={splitItems} demo={user.app_metadata?.demo === true} />}
 
-      {budgetLeft !== null && <p className={`${cardCls} text-sm text-ink-2`}>{t("budgetLeft", { amount: formatMoney(budgetLeft, cur, locale) })}</p>}
+      {budgetLeft !== null && (() => {
+        // Solo la cifra va marcada como importe, para que el modo discreto no tape la frase entera
+        const [before, after] = t("budgetLeft", { amount: "\u0000" }).split("\u0000");
+        return <p className={`${cardCls} text-sm text-ink-2`}>{before}<span className="money font-mono">{formatMoney(budgetLeft, cur, locale)}</span>{after}</p>;
+      })()}
 
       {/* 2 · Esta semana y ahorro */}
       {o.plan.configured && !isGroup && (
@@ -175,7 +183,7 @@ export default async function HomePage() {
             <div className={`${cardCls} ${weekly.status === "over" ? "border-over" : weekly.status === "warn" ? "border-warn" : ""}`} role="status">
               <p className="t-label">{weekly.status === "over" ? x("Te has pasado") : (daysLeft < 7 ? x("Hasta fin de mes puedes gastar") : x("Esta semana puedes gastar"))}</p>
               <p className={`money t-figure mt-1 ${weekly.status === "over" ? "text-over-text" : weekly.status === "warn" ? "text-warn" : ""}`}><AnimatedMoney currency={cur} cents={Math.abs(weekly.leftCents)} /></p>
-              <p className="mt-1 text-xs text-ink-3">{weekly.status === "over" ? x("de tu gasto variable") : `≈ ${formatMoney(perDay, cur, x.locale)} ${x("al día")}`}</p>
+              <p className="mt-1 text-xs text-ink-3">{weekly.status === "over" ? x("de tu gasto variable") : <>≈ <span className="money">{formatMoney(perDay, cur, x.locale)}</span> {x("al día")}</>}</p>
             </div>
           )}
           <Link prefetch href="/inicio/ahorro" className={`${cardCls} block transition-colors hover:bg-surface-2`}>
@@ -273,20 +281,21 @@ export default async function HomePage() {
       {/* 5 · Últimos movimientos */}
       <div className={cardCls}>
         <div className="flex items-center justify-between"><h2 className="font-semibold">{x("Últimos movimientos")}</h2>{more("/movimientos", x("Ver todos"))}</div>
-        {(recent ?? []).length === 0 ? <p className="mt-1 text-sm text-ink-3">{hasData ? x("Aún no hay movimientos este mes.") : t("empty")}</p> : (
+        {recent.length === 0 ? <p className="mt-1 text-sm text-ink-3">{o.income > 0 || o.spent > 0 ? x("Aún no hay movimientos.") : t("empty")}</p> : (
           <ul className="mt-1 flex flex-col gap-2">
-            {recent!.map((e) => {
-              const cat = e.categories as unknown as { system_key: string | null; funds: { color: string } | null } | null;
-              return (
-                <li key={e.id}>
-                  <Link prefetch href={`/movimientos/${e.id}`} className="flex items-center gap-3 text-sm">
-                    <CategoryIcon systemName={cat?.system_key} color={cat?.funds?.color} size={36} />
-                    <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">{whenLabel(e.spent_at as string)} ·</span> <span className="font-medium">{e.description}</span></span>
-                    <span className="money shrink-0 font-mono">{formatMoney(e.amount_cents, e.currency, x.locale)}</span>
-                  </Link>
-                </li>
-              );
-            })}
+            {recent.map((m) => (
+              <li key={m.key}>
+                <Link prefetch href={m.href ?? "/movimientos"} className="flex items-center gap-3 text-sm">
+                  {m.kind === "expense" ? <CategoryIcon systemName={m.systemKey} color={m.color} size={36} /> : (
+                    <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-ink-2">
+                      {m.kind === "transfer" ? <ArrowRightLeft size={18} /> : m.kind === "income" ? <Wallet size={18} /> : <Users size={18} />}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">{whenLabel(m.date)} ·</span> <span className="font-medium">{m.title}</span></span>
+                  <span className={`money shrink-0 font-mono ${m.kind === "income" || m.kind === "contribution" ? "text-lime" : ""}`}>{m.kind === "income" || m.kind === "contribution" ? "+" : m.kind === "transfer" ? "⇄ " : ""}{formatMoney(m.cents, m.currency, x.locale)}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
       </div>

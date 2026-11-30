@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadPlan } from "@/server/plan";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Configura tu plan" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Configura tu plan") });
 
 /** % sugerido por tipo de fondo: 50 % fijos, 30 % día a día y ocio (20 + 10), 20 % ahorro. */
 const SUGGESTED: Record<string, number> = { fixed: 50, variable: 20, leisure: 10, savings: 20 };

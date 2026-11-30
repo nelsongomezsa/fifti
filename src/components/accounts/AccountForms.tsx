@@ -21,10 +21,22 @@ const today = () => new Date().toISOString().slice(0, 10);
 const toInput = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 
 /** Botón + hoja para crear o editar una cuenta. Solo etiquetas y saldo inicial: nada de IBAN ni credenciales. */
-export function AccountEditor({ spaces, account, label, demo, variant = "primary", usedColors = [] }: { usedColors?: string[]; spaces: SpaceOpt[]; account?: EditableAccount; label: string; demo: boolean; variant?: "primary" | "plain" }) {
+export function AccountEditor({ variant = "primary", ...props }: EditorProps & { variant?: "primary" | "plain" }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={variant === "primary" ? "inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-on-accent" : "inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold"}>{props.label}</button>
+      {/* El formulario solo existe con la hoja abierta: al guardar o cerrar se tira, y la siguiente vez empieza vacío */}
+      {open && <AccountSheet {...props} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+type EditorProps = { usedColors?: string[]; spaces: SpaceOpt[]; account?: EditableAccount; label: string; demo: boolean };
+
+function AccountSheet({ spaces, account, label, demo, usedColors = [], onClose }: EditorProps & { onClose: () => void }) {
   const x = useTx();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState(account?.name ?? "");
   const [bank, setBank] = useState(account?.bank ?? "");
   const [color, setColor] = useState(account?.color ?? COLORS.find((c) => !usedColors.includes(c)) ?? COLORS[0]!);
@@ -49,15 +61,12 @@ export function AccountEditor({ spaces, account, label, demo, variant = "primary
     start(async () => {
       const r = await saveAccount({ id: account?.id, spaceId, name: name.trim(), bank: bank.trim(), color, kind, openingCents: neg ? -c : c, openingDate, isDefault, currency }).catch(() => null);
       if (!r || !r.ok) return setErr(r?.error ?? x("No se ha podido completar."));
-      setOpen(false); router.refresh();
+      onClose(); router.refresh();
     });
   };
 
   return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={variant === "primary" ? "inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-on-accent" : "inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold"}>{label}</button>
-      {open && (
-        <SheetShell onClose={() => setOpen(false)} label={label}>
+        <SheetShell onClose={onClose} label={label}>
           <h2 className="mb-3 text-xl font-bold">{label}</h2>
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={x("Nombre (Santander nómina)")} aria-label={x("Nombre")} className={FIELD} />
@@ -84,12 +93,10 @@ export function AccountEditor({ spaces, account, label, demo, variant = "primary
             {err && <p role="alert" className="text-sm text-over-text">{err}</p>}
             <button type="submit" disabled={pending || !name.trim()} className="min-h-12 rounded-full bg-accent font-semibold text-on-accent disabled:opacity-50">{pending ? x("Guardando…") : x("Guardar")}</button>
             {account && (
-              <button type="button" disabled={pending} onClick={() => start(async () => { const r = await archiveAccount({ id: account.id, archived: true }).catch(() => null); if (r?.ok) { setOpen(false); router.refresh(); } else setErr(r?.error ?? x("No se ha podido completar.")); })} className="min-h-12 rounded-full border border-border font-semibold">{x("Archivar cuenta")}</button>
+              <button type="button" disabled={pending} onClick={() => start(async () => { const r = await archiveAccount({ id: account.id, archived: true }).catch(() => null); if (r?.ok) { onClose(); router.refresh(); } else setErr(r?.error ?? x("No se ha podido completar.")); })} className="min-h-12 rounded-full border border-border font-semibold">{x("Archivar cuenta")}</button>
             )}
           </form>
         </SheetShell>
-      )}
-    </>
   );
 }
 
@@ -103,7 +110,7 @@ export function TransferForm({ accounts, spaces = [], usedColors = [], demo, ini
   const [amount, setAmount] = useState(initial?.cents ? toInput(initial.cents) : "");
   const [date, setDate] = useState(today());
   const [note, setNote] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: React.ReactNode } | null>(null);
   const [pending, start] = useTransition();
   const cents = parseToCents(amount) ?? 0;
   const dest = accounts.find((a) => a.id === to);
@@ -135,7 +142,7 @@ export function TransferForm({ accounts, spaces = [], usedColors = [], demo, ini
   );
   const save = () => {
     if (demo) return setMsg({ ok: false, text: x("Crea una cuenta para guardar") });
-    setMsg({ ok: true, text: `${fmt(cents)} ${x("traspasados")}` }); // optimista
+    setMsg({ ok: true, text: <><span className="money">{fmt(cents)}</span> {x("traspasados")}</> }); // optimista
     start(async () => {
       const r = await createTransfer({ fromId: from, toId: to, amountCents: cents, date, note: note.trim() || undefined, source: initial?.source ?? "manual", ...(crossCurrency ? { toAmountCents: arrivesCents } : {}) }).catch(() => null);
       if (!r || !r.ok) return setMsg({ ok: false, text: r?.error ?? x("No se ha podido completar.") });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTx } from "@/i18n/tx";
 import Link from "next/link";
 import { IncomeFields } from "@/components/income/IncomeFields";
 import { RepeatingIncomes } from "@/components/income/RepeatingIncomes";
@@ -16,7 +17,7 @@ import { loadIncomeRules } from "@/server/income-rules";
 import { detailContext } from "@/server/inicio-detail";
 import { loadPlan } from "@/server/plan";
 
-export const metadata: Metadata = { title: "Ingresos" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Ingresos") });
 
 export default async function IncomeDetailPage() {
   const { x, user, active, supabase, month, monthName, today } = await detailContext();

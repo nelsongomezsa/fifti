@@ -19,7 +19,7 @@ import { addComment, deleteExpenseAndGo, toggleReaction } from "@/server/actions
 import { requireUser } from "@/server/spaces";
 import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Detalle del gasto" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Detalle del gasto") });
 
 export default async function ExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const x = await getTx();
@@ -80,7 +80,7 @@ export default async function ExpensePage({ params }: { params: Promise<{ id: st
         <p className="mt-1 text-sm text-ink-3">
           {new Date(`${e.spent_at}T00:00:00Z`).toLocaleDateString(x.locale, { dateStyle: "long", timeZone: "UTC" })}
           {(priv?.category_id ? null : cat?.name) ? ` · ${cat ? displayName(x, cat.name, cat.system_key) : ""}` : ""}
-          {e.currency !== cur ? ` · ≈ ${formatMoney(e.amount_base_cents, cur, x.locale)} · ${x("cambio")} ${e.fx_rate}` : ""}
+          {e.currency !== cur ? <> · ≈ <span className="money">{formatMoney(e.amount_base_cents, cur, x.locale)}</span> · {x("cambio")} {e.fx_rate}</> : ""}
         </p>
         {e.is_private && <p className="mt-1 text-sm text-ink-2">{x("Gasto privado: los demás ven solo importe y reparto.")}</p>}
         {tagList.length > 0 && <TagChips expenseId={id} tags={tagList} canEdit={canDeleteExpense(e, me)} />}
@@ -129,7 +129,7 @@ export default async function ExpensePage({ params }: { params: Promise<{ id: st
           <form action={toggleReaction} key={c.emoji}>
             <input type="hidden" name="expenseId" value={id} /><input type="hidden" name="spaceId" value={e.space_id} />
             <input type="hidden" name="emoji" value={c.emoji} />
-            <button aria-pressed={c.mine} aria-label={`Reaccionar ${c.emoji}`}
+            <button aria-pressed={c.mine} aria-label={`${x("Reaccionar")} ${c.emoji}`}
               className={`min-h-11 min-w-11 rounded-full border px-3 text-sm ${c.mine ? "border-accent bg-surface-2" : "border-border"}`}>
               {c.emoji}{c.n > 0 ? ` ${c.n}` : ""}
             </button>

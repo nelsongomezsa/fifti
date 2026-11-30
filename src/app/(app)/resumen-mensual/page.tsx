@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadOverview } from "@/server/overview";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Resumen mensual" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Resumen mensual") });
 
 export default async function MonthlySummaryPage() {
   const x = await getTx();

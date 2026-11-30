@@ -14,7 +14,7 @@ import { loadIncomeRules } from "@/server/income-rules";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Calendario" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Calendario") });
 
 type Cat = { system_key: string | null; name: string; funds: { color: string } | null } | null;
 

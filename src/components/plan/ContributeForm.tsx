@@ -15,7 +15,7 @@ export function ContributeForm({ homes, demo }: { homes: Home[]; demo: boolean }
   const router = useRouter();
   const [homeId, setHomeId] = useState(homes[0]?.id ?? "");
   const [amount, setAmount] = useState("");
-  const [state, setState] = useState<{ kind: "idle" | "saved" | "error"; text?: string }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" | "saved" | "error"; text?: React.ReactNode }>({ kind: "idle" });
   const [pending, start] = useTransition();
   const home = homes.find((h) => h.id === homeId);
   const cents = parseToCents(amount) ?? 0;
@@ -26,7 +26,7 @@ export function ContributeForm({ homes, demo }: { homes: Home[]; demo: boolean }
   const save = () => {
     if (cents <= 0 || !home) return;
     if (demo) { setState({ kind: "error", text: x("Crea una cuenta para guardar") }); return; }
-    setState({ kind: "saved", text: `${fmt(cents)} ${x("aportados a")} ${home.name}` }); // optimista
+    setState({ kind: "saved", text: <><span className="money">{fmt(cents)}</span> {x("aportados a")} {home.name}</> }); // optimista
     start(async () => {
       const r = await contributeHousehold({ spaceId: home.id, amountCents: cents }).catch(() => ({ ok: false, error: x("No se ha podido completar.") }));
       if (!r.ok) setState({ kind: "error", text: r.error ?? x("No se ha podido completar.") });
@@ -53,7 +53,7 @@ export function ContributeForm({ homes, demo }: { homes: Home[]; demo: boolean }
       </div>
       {home && home.expectedCents > 0 && (
         <button type="button" onClick={() => setAmount((remaining / 100).toFixed(2).replace(".", ","))} disabled={remaining === 0} className="min-h-11 self-start rounded-full border border-border px-4 text-sm font-medium disabled:opacity-50">
-          {remaining > 0 ? `${x("Lo que falta de tu parte del plan")}: ${fmt(remaining)}` : x("Tu parte del plan ya está aportada")}
+          {remaining > 0 ? <>{x("Lo que falta de tu parte del plan")}: <span className="money">{fmt(remaining)}</span></> : x("Tu parte del plan ya está aportada")}
         </button>
       )}
       {home && home.paidCents > 0 && <p className="text-sm text-ink-3">{x("Este mes has aportado")} <span className="money font-mono text-ink">{fmt(home.paidCents)}</span></p>}

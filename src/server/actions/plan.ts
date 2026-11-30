@@ -87,6 +87,8 @@ const recurringSchema = z
     amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS), frequency: z.enum(["weekly", "biweekly", "semimonthly", "monthly", "quarterly", "yearly"]),
     day: z.number().int().min(1).max(31), day2: z.number().int().min(1).max(31).optional(), nextRun: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), categoryId: z.uuid().nullable(),
     paidFrom: z.enum(["member", "pot"]), detected: z.boolean().default(false), rotation: z.array(z.uuid()).max(8).default([]), accountId: z.uuid().nullable().optional(),
+    /** Aviso propio de este gasto: 0 = sin aviso; 1, 3 o 7 días antes. Sin mandarlo, no cambia */
+    remindDays: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]).optional(),
   })
   .strict()
   .refine((v) => v.frequency !== "semimonthly" || (v.day2 !== undefined && v.day <= 27 && v.day2 > v.day), { message: TWO_DAYS });
@@ -96,6 +98,7 @@ export async function saveRecurring(_prev: FormState, fd: FormData): Promise<For
   const parsed = recurringSchema.safeParse({
     spaceId: field(fd, "spaceId"), id: field(fd, "id") || undefined, description: field(fd, "description"),
     accountId: fd.has("accountId") ? (field(fd, "accountId") || null) : undefined,
+    remindDays: fd.has("remind") ? Number(field(fd, "remind")) : undefined,
     amountCents: parseToCents(field(fd, "amount")) ?? 0, frequency: field(fd, "frequency") || "monthly",
     ...twoDays(field(fd, "frequency"), Number(field(fd, "day") || "1"), field(fd, "day2")), nextRun: field(fd, "nextRun"), categoryId: field(fd, "categoryId") || null,
     paidFrom: field(fd, "paidFrom") === "pot" ? "pot" : "member", detected: field(fd, "detected") === "1",
@@ -115,6 +118,10 @@ export async function saveRecurring(_prev: FormState, fd: FormData): Promise<For
   if (v.accountId !== undefined) {
     const acc = await supabase.rpc("set_movement_account", { p_kind: "recurring", p_id: (recId as string) ?? v.id, p_account: v.accountId });
     if (acc.error) return { error: x(rpcMessage(acc.error)) };
+  }
+  if (v.remindDays !== undefined) {
+    const remind = await supabase.rpc("set_recurring_reminder", { p_id: (recId as string) ?? v.id, p_days: v.remindDays });
+    if (remind.error) return { error: x(rpcMessage(remind.error)) };
   }
   revalidatePath("/plan");
   revalidatePath("/calendario");

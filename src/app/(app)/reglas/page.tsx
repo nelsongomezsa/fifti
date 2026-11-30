@@ -9,7 +9,7 @@ import { SwipeRow } from "@/components/ui/SwipeRow";
 import { createRule, moveRule, updateRule } from "@/server/actions/rules";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Reglas" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Reglas") });
 
 const TYPES = { contains: "Contiene", starts_with: "Empieza por", exact: "Es exactamente" } as const;
 

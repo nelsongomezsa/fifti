@@ -3,8 +3,9 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { AuthForm } from "@/components/ui/AuthForm";
 import { requestPasswordReset } from "@/server/actions/auth";
+import { getTx } from "@/i18n/tx";
 
-export const metadata: Metadata = { title: "Recuperar contraseña" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Recuperar contraseña") });
 
 export default async function RecoverPage() {
   const t = await getTranslations("auth");

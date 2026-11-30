@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { PasswordForm } from "@/components/ui/PasswordForm";
 import { createClient } from "@/lib/supabase/server";
 import { updatePassword } from "@/server/actions/auth";
+import { getTx } from "@/i18n/tx";
 
-export const metadata: Metadata = { title: "Nueva contraseña" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Nueva contraseña") });
 
 export default async function ResetPage() {
   const t = await getTranslations("auth");

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadAccounts } from "@/server/accounts";
 import { listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Traspaso" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Traspaso") });
 
 export default async function TransferPage({ searchParams }: { searchParams: Promise<{ de?: string; a?: string; importe?: string; origen?: string }> }) {
   const [x, user, supabase, sp, spaces] = await Promise.all([getTx(), requireUser(), createClient(), searchParams, listMySpaces()]);

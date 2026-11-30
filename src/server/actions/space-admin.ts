@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { markSheetStale } from "@/server/sheet-stale";
 import { redirect, RedirectType } from "next/navigation";
 import { z } from "zod";
 import { getTx } from "@/i18n/tx";
@@ -38,6 +39,7 @@ export async function clearSpace(input: unknown): Promise<SimpleResult> {
   await removeSpaceReceipts(p.data.spaceId);
   const r = res as { name: string; others: string[]; accounts?: number } | null;
   if (r?.others?.length) await notify(r.others, "space_cleared", (t) => ({ title: r.name, body: t(clearedBody(r.accounts ?? 0)), url: "/inicio" }));
+  await markSheetStale();
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -67,6 +69,7 @@ export async function deleteSpace(input: unknown): Promise<SimpleResult> {
       await notify(group.users, "space_cleared", (t) => ({ title: r.name, body: t(group.body), url: group.url }));
     }
   }
+  await markSheetStale();
   revalidatePath("/", "layout");
   redirect("/inicio?borrado=espacio", RedirectType.replace);
 }
@@ -82,6 +85,7 @@ export async function leaveSpace(input: unknown): Promise<SimpleResult> {
   if (!(await allow(RULES.planWrites, data.user.id))) return { ok: false, error: x("Demasiados intentos. Espera un rato.") };
   const { error } = await supabase.rpc("leave_space", { p_space: p.data.spaceId });
   if (error) return { ok: false, error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/", "layout");
   redirect("/inicio?borrado=salida", RedirectType.replace);
 }
@@ -98,6 +102,7 @@ export async function contributeHousehold(input: unknown): Promise<SimpleResult>
   await warmContribution(supabase, p.data.spaceId);
   const { error } = await supabase.rpc("contribute_household", { p_space: p.data.spaceId, p_amount: p.data.amountCents });
   if (error) return { ok: false, error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -254,7 +254,7 @@ test("compra, liquidación y comentario en un hogar", async ({ page, isMobile })
   await deleteUndoDelete(page, isMobile, "Leche de avena", "Artículo borrado", "shopping_items", item);
   await page.goto("/balance");
   await page.waitForLoadState("networkidle");
-  await deleteUndoDelete(page, isMobile, /Ana → Leo.*cash/, "Pago borrado", "settlements", settlement);
+  await deleteUndoDelete(page, isMobile, /Ana → Leo.*Efectivo/, "Pago borrado", "settlements", settlement);
   await page.goto(`/movimientos/${expense}`);
   await page.waitForLoadState("networkidle");
   await deleteUndoDelete(page, isMobile, "Falta el postre", "Comentario borrado", "expense_comments", comment);

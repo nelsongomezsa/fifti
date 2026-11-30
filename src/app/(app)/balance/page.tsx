@@ -10,9 +10,11 @@ import { confirmOffset, proposeOffsetAction, recordSettlement, rejectOffset } fr
 import { loadSpaceBalance } from "@/server/balance";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Balance" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Balance") });
 
 const METHODS = [["bizum", "Bizum"], ["transfer", "Transferencia"], ["cash", "Efectivo"], ["other", "Otro"]] as const;
+/** Cómo se lee el método guardado; «offset» lo pone la compensación entre grupos. */
+const methodLabel = (m: string) => (m === "offset" ? "Compensación" : METHODS.find(([v]) => v === m)?.[1] ?? "Otro");
 
 export default async function BalancePage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const x = await getTx();
@@ -91,7 +93,7 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
                     <summary className="min-h-11 cursor-pointer text-sm font-semibold" style={{ color: "var(--text)" }}>{x("Saldar")}</summary>
                     <p className="mt-2 text-xs text-ink-3">{x("Fifti no mueve dinero: paga por tu app y marca aquí que está hecho.")}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <CopyButton text={amount} label={`${x("Copiar")} ${amount}`} />
+                      <CopyButton text={amount} label={<>{x("Copiar")} <span className="money">{amount}</span></>} />
                       <CopyButton text={paymentConcept(active.name, name(t.from))} label={x("Copiar concepto")} />
                     </div>
                     <ActionForm action={recordSettlement} submit={x("Marcar como pagado")} className="mt-3 flex flex-col gap-2">
@@ -133,7 +135,7 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
               <p className="font-semibold">{x("Compensación con")}{" "}{other}: <span className="money font-mono">{formatMoney(o.amount_cents, spaceCurrency(lines?.find((l) => l.offset_id === o.id)?.space_id), x.locale)}</span></p>
               <ul className="mt-2 text-ink-2">
                 {lines?.filter((l) => l.offset_id === o.id).map((l, i) => (
-                  <li key={i}>{lineSpaces?.find((s) => s.id === l.space_id)?.name}: {lineMembers?.find((m) => m.id === l.from_member)?.display_name} → {lineMembers?.find((m) => m.id === l.to_member)?.display_name} {formatMoney(l.amount_cents, spaceCurrency(l.space_id), x.locale)}</li>
+                  <li key={i}>{lineSpaces?.find((s) => s.id === l.space_id)?.name}: {lineMembers?.find((m) => m.id === l.from_member)?.display_name} → {lineMembers?.find((m) => m.id === l.to_member)?.display_name} <span className="money">{formatMoney(l.amount_cents, spaceCurrency(l.space_id), x.locale)}</span></li>
                 ))}
               </ul>
               <div className="mt-3 flex gap-2">
@@ -159,7 +161,7 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
         {b.settlements.length === 0 ? <p className="text-sm text-ink-3">{x("Todavía no hay pagos.")}</p> : b.settlements.slice(0, 20).map((s) => (
           <SwipeRow key={s.id} id={s.id} name={`${name(s.from_member)} → ${name(s.to_member)}`} kind={!s.offset_id && s.created_by === user.id ? "settlement" : undefined}>
             <p className="flex min-h-11 items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2 text-sm">
-              <span>{name(s.from_member)} → {name(s.to_member)} <span className="text-xs text-ink-3">{s.method === "offset" ? "compensación" : s.method} · {s.settled_at}</span></span>
+              <span>{name(s.from_member)} → {name(s.to_member)} <span className="text-xs text-ink-3">{x(methodLabel(s.method))} · {new Date(`${s.settled_at}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span></span>
               <span className="money font-mono">{formatMoney(s.amount_cents, cur, x.locale)}</span>
             </p>
           </SwipeRow>

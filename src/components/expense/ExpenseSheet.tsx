@@ -39,7 +39,6 @@ export type SheetPrefill = {
 export type SavedInfo = { id: string; shareCents: number; spaceName: string; currency: string; pending?: boolean; ruleHint?: RuleHint };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const LAST_KEY = "fifti:lastSpace";
 const chip = (on: boolean) =>
   `min-h-11 whitespace-nowrap rounded-full border px-4 text-sm font-medium ${on ? "text-on-accent" : "border-border text-ink-2"}`;
 const ACCENTS = { personal: "var(--lilac)", household: "var(--lime)", group: "var(--tangerine)" } as const;
@@ -52,12 +51,8 @@ export function ExpenseSheet({
   optimistic?: (input: ExpenseInput, info: { shareCents: number; baseCents: number; spaceName: string; currency: string }) => void;
 }) {
   const x = useTx();
-  const initialSpace = useMemo(() => {
-    let last: string | null = null;
-    try { last = localStorage.getItem(LAST_KEY); } catch { /* sin almacenamiento */ }
-    const id = prefill?.spaceId ?? last ?? defaultSpaceId;
-    return ctx.spaces.find((s) => s.id === id) ?? ctx.spaces.find((s) => s.id === defaultSpaceId) ?? ctx.spaces[0]!;
-  }, [ctx.spaces, defaultSpaceId, prefill?.spaceId]);
+  // Un gasto nuevo empieza siempre en el espacio que se está viendo (salvo que quien abre la hoja diga otro)
+  const initialSpace = useMemo(() => ctx.spaces.find((s) => s.id === (prefill?.spaceId ?? defaultSpaceId)) ?? ctx.spaces.find((s) => s.id === defaultSpaceId) ?? ctx.spaces[0]!, [ctx.spaces, defaultSpaceId, prefill?.spaceId]);
 
   const [space, setSpace] = useState<SheetSpace>(initialSpace);
   const [amount, setAmount] = useState(prefill?.amountCents ? (prefill.amountCents / 100).toFixed(2).replace(".", ",").replace(/,00$/, "") : "");
@@ -214,7 +209,6 @@ export function ExpenseSheet({
       tags: tags.split(/[\s,#]+/).map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 8),
     };
     if (optimistic && !prefill?.edit && !photo) {
-      try { localStorage.setItem(LAST_KEY, space.id); } catch { /* sin almacenamiento */ }
       optimistic(input, { shareCents: live.share, baseCents, spaceName: space.kind === "personal" ? x("Personal") : space.name, currency: space.currency });
       onClose();
       return;
@@ -223,7 +217,6 @@ export function ExpenseSheet({
     const res = await submitExpense(input);
     setSaving(false);
     if (!res.ok) return setError(res.error);
-    try { localStorage.setItem(LAST_KEY, space.id); } catch { /* sin almacenamiento */ }
     const info: SavedInfo = { id: res.id, shareCents: res.shareCents, spaceName: space.kind === "personal" ? x("Personal") : space.name, currency: space.currency, pending: res.id === "pending", ruleHint: res.ruleHint };
     if (photo && res.id !== "pending") {
       setSaving(true);
@@ -246,7 +239,7 @@ export function ExpenseSheet({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={x("Nuevo gasto")}
+        aria-label={prefill?.edit ? x("Editar gasto") : x("Nuevo gasto")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className="anim-sheet flex max-h-[calc(94dvh-env(safe-area-inset-top))] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-border bg-surface-2 outline-none"
@@ -280,7 +273,7 @@ export function ExpenseSheet({
               {[space.currency, ...CURRENCIES.filter((c) => c !== space.currency)].map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
-          {!sameCurrency && cents > 0 && <p className="mb-2 text-right font-mono text-sm text-ink-3">{fx ? `≈ ${formatMoney(baseCents, space.currency, x.locale)}` : x(noFx)}</p>}
+          {!sameCurrency && cents > 0 && <p className="mb-2 text-right font-mono text-sm text-ink-3">{fx ? <span className="money">≈ {formatMoney(baseCents, space.currency, x.locale)}</span> : x(noFx)}</p>}
 
           <input
             value={desc} onChange={(e) => onDesc(e.target.value)} maxLength={120} placeholder={x("Concepto")} aria-label={x("Concepto")}
@@ -351,7 +344,7 @@ export function ExpenseSheet({
                 {scan && (
                   <p className="text-sm text-ink-2" aria-live="polite">
                     {scan.busy ? x("Leyendo el ticket…") : scan.error ? x(scan.error) : (scan.amountCents || scan.date ? x("Propuesta (confírmala):") : x("No he encontrado datos claros."))}
-                    {!scan.busy && scan.amountCents ? <button type="button" className="ml-2 min-h-11 rounded-full border border-border px-3 font-mono" onClick={() => setAmount((scan.amountCents! / 100).toFixed(2).replace(".", ",").replace(/,00$/, ""))}>{x("Importe")}{" "}{formatMoney(scan.amountCents, space.currency, x.locale)}</button> : null}
+                    {!scan.busy && scan.amountCents ? <button type="button" className="ml-2 min-h-11 rounded-full border border-border px-3 font-mono" onClick={() => setAmount((scan.amountCents! / 100).toFixed(2).replace(".", ",").replace(/,00$/, ""))}>{x("Importe")}{" "}<span className="money">{formatMoney(scan.amountCents, space.currency, x.locale)}</span></button> : null}
                     {!scan.busy && scan.date ? <button type="button" className="ml-2 min-h-11 rounded-full border border-border px-3 font-mono" onClick={() => setDate(scan.date!)}>{x("Fecha")}{" "}{scan.date}</button> : null}
                   </p>
                 )}
@@ -427,7 +420,7 @@ export function ExpenseSheet({
           {photoFailed && <p role="alert" className="text-sm text-over-text">{`${x("El gasto se ha guardado, pero la foto no.")} ${photoFailed.message}`}</p>}
           <button type="button" onClick={photoFailed ? () => { onSaved(photoFailed.info); onClose(); } : save} disabled={saving}
             className="mt-2 min-h-12 w-full rounded-full text-base font-semibold text-on-accent disabled:opacity-60" style={{ background: accent }}>
-            {saving ? x("Guardando…") : photoFailed ? x("Entendido") : `${x("Guardar en")} ${bubbleLabel}`}
+            {saving ? x("Guardando…") : photoFailed ? x("Entendido") : prefill?.edit ? x("Guardar cambios") : `${x("Guardar en")} ${bubbleLabel}`}
           </button>
         </div>
       </div>

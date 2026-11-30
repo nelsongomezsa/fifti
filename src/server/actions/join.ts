@@ -10,6 +10,7 @@ import { hashToken, isValidToken } from "@/lib/security/tokens";
 import { createClient } from "@/lib/supabase/server";
 import { guestJoinSchema } from "@/lib/validation/spaces";
 import { rpcMessage } from "@/server/rpc-error";
+import { markSheetStale } from "@/server/sheet-stale";
 import type { FormState } from "./auth";
 
 const fv = (fd: FormData, k: string) => {
@@ -45,6 +46,7 @@ export async function joinAsGuest(_prev: FormState, fd: FormData): Promise<FormS
     await supabase.auth.signOut(); // no dejamos sesiones anónimas huérfanas
     return { error: x(rpcMessage(error)) };
   }
+  await markSheetStale();
   redirect("/inicio");
 }
 
@@ -56,6 +58,7 @@ export async function acceptInvite(_prev: FormState, fd: FormData): Promise<Form
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_invite", { p_token_hash: hashToken(token) });
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   redirect("/inicio");
 }
 
@@ -67,5 +70,6 @@ export async function claimMember(_prev: FormState, fd: FormData): Promise<FormS
   const supabase = await createClient();
   const { error } = await supabase.rpc("claim_member", { p_token_hash: hashToken(token) });
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   redirect("/inicio");
 }

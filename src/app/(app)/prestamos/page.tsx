@@ -16,7 +16,7 @@ import { createLoan, repayLoan, settleLoan } from "@/server/actions/loans";
 import { loadLoans, loanTotals } from "@/server/loans";
 import { listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Préstamos" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Préstamos") });
 
 export default async function LoansPage() {
   const x = await getTx();

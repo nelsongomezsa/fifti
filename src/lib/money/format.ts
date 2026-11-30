@@ -14,7 +14,8 @@ export function parseToCents(input: string): Cents | null {
  * con 4 cifras (2.100,00 € y no 2100,00 €). Con `en-GB`: €2,100.00.
  */
 export function formatMoney(cents: Cents, currency = "EUR", locale = "es-ES"): string {
-  return new Intl.NumberFormat(locale, { style: "currency", currency, useGrouping: "always" }).format(cents / 100);
+  // El signo menos de verdad («−»), el mismo en toda la app, y nunca «−0,00»
+  return new Intl.NumberFormat(locale, { style: "currency", currency, useGrouping: "always" }).format((cents || 0) / 100).replace("-", "−");
 }
 
 /** Decimales propios de la moneda (el yen no lleva). Por dentro todo se guarda en centésimas. */

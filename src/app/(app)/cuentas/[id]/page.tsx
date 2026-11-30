@@ -12,7 +12,7 @@ import { uuidSchema } from "@/lib/validation/spaces";
 import { loadAccounts } from "@/server/accounts";
 import { listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Cuenta" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Cuenta") });
 
 type Line = { lineId: string; date: string; label: string; cents: number; href?: string; kind?: "transfer" | "adjustment"; id?: string };
 

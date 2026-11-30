@@ -105,10 +105,10 @@ test("editar un gasto privado de un hogar conserva su foto, y al hacerlo públic
     await page.goto(`/movimientos/${id}`);
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Editar", exact: true }).click();
-    const sheet = page.getByRole("dialog", { name: "Nuevo gasto" });
+    const sheet = page.getByRole("dialog", { name: "Editar gasto" });
     await sheet.getByText("Más opciones").click();
     await sheet.getByLabel(/Gasto privado/).setChecked(privately);
-    await sheet.getByRole("button", { name: /^Guardar en/ }).click();
+    await sheet.getByRole("button", { name: "Guardar cambios" }).click();
     await expect(sheet).toHaveCount(0);
   };
 

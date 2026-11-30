@@ -8,7 +8,7 @@ import { RULES, hitIp } from "@/lib/security/rate-limit";
 import { hashToken, isValidToken } from "@/lib/security/tokens";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export const metadata: Metadata = { title: "Resumen", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Resumen"), robots: { index: false, follow: false }, referrer: "no-referrer" });
 
 type Data = {
   space_name: string; emoji: string | null; currency: string; total_cents: number;

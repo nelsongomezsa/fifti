@@ -45,7 +45,7 @@ export default async function AppLayout({ children, sheet }: { children: React.R
         <div className="flex gap-3">
         {!user.is_anonymous && (
           <form action={toggleDiscreet}>
-            <button aria-pressed={discreet} aria-label="Modo discreto" className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border text-ink-2">
+            <button aria-pressed={discreet} aria-label={x("Modo discreto")}className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border text-ink-2">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{discreet && <path d="M4 4l16 16" />}
               </svg>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTx } from "@/i18n/tx";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMoney, summarizeFund } from "@/lib/money";
@@ -10,7 +11,7 @@ import { requireUser } from "@/server/spaces";
 import { detailContext } from "@/server/inicio-detail";
 import { loadMirrorByFund, loadPlan } from "@/server/plan";
 
-export const metadata: Metadata = { title: "Partida" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Partida") });
 
 type Line = { id: string; date: string; label: string; cents: number; categoryId: string | null; from?: string };
 
@@ -86,7 +87,7 @@ export default async function FundDetailPage({ params }: { params: Promise<{ id:
           {row.remaining > 0 ? (
             <>
               <p className="money t-figure mt-1">{fmt(dailyPace)} <span className="text-sm font-normal text-ink-3">{x("al día")}</span></p>
-              <p className="mt-1 text-xs text-ink-3">{x("Lo que te queda")} ({fmt(row.remaining)}) {x("entre los")} {daysLeft} {daysLeft === 1 ? x("día") : x("días")} {x("que faltan del mes.")}</p>
+              <p className="mt-1 text-xs text-ink-3">{x("Lo que te queda")} (<span className="money">{fmt(row.remaining)}</span>) {x("entre los")} {daysLeft} {daysLeft === 1 ? x("día") : x("días")} {x("que faltan del mes.")}</p>
             </>
           ) : <p className="mt-1 text-sm text-ink-2">{x("Ya has gastado todo lo previsto de este fondo este mes.")}</p>}
         </div>

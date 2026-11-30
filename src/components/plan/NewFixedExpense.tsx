@@ -20,7 +20,7 @@ const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 const FIELD = "min-h-12 w-full rounded-card border border-border bg-surface px-4 text-base text-ink placeholder:text-ink-3";
 
 /** Nuevo gasto fijo: importe grande, concepto con categoría sugerida, frecuencia, día de cobro tocando un número y próximo cobro calculado. */
-export function NewFixedExpense({ spaceId, currency, categories, rules, notify, initial, accounts = [] }: { currency: string; accounts?:{ id: string; name: string; isDefault: boolean }[]; spaceId: string; categories: { id: string; name: string }[]; rules: CategoryRule[]; notify: { on: boolean; days: number }; initial?: { id: string; description: string; cents: number; freq: NewFrequency; day: number; day2?: number; category: string } }) {
+export function NewFixedExpense({ spaceId, currency, categories, rules, notify, initial, accounts = [] }: { currency: string; accounts?:{ id: string; name: string; isDefault: boolean }[]; spaceId: string; categories: { id: string; name: string }[]; rules: CategoryRule[]; notify: { on: boolean; days: number }; initial?: { id: string; description: string; cents: number; freq: NewFrequency; day: number; day2?: number; category: string; remindDays?: number | null } }) {
   const x = useTx();
   const router = useRouter();
   const today = new Date().toISOString().slice(0, 10);
@@ -37,6 +37,11 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
   const [delError, setDelError] = useState<string | null>(null);
   const [accountId, setAccountId] = useState(() => accounts.find((a) => a.isDefault)?.id ?? "");
   const [state, formAction, pending] = useActionState(saveRecurring, {});
+
+  // Nulo = sin ajuste propio: sigue lo que diga Notificaciones y no se manda al guardar
+  const [remind, setRemind] = useState<number | null>(initial?.remindDays ?? null);
+  const remindDays = remind ?? notify.days;
+  const remindOn = notify.on && remindDays > 0;
 
   const cents = parseToCents(amount) ?? 0;
   // «Dos veces al mes»: los dos días en orden, y el primero como mucho el 27 para que siempre haya dos fechas
@@ -83,6 +88,7 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
     fd.set("spaceId", spaceId); fd.set("description", description.trim()); fd.set("amount", amount); fd.set("frequency", freq);
     fd.set("day", String(day)); if (freq === "semimonthly") fd.set("day2", String(day2));
     fd.set("nextRun", next); if (category) fd.set("categoryId", category);
+    if (remind !== null) fd.set("remind", String(remind));
     startTransition(() => formAction(fd));
   };
 
@@ -158,10 +164,20 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
           </select>
         </label>
       )}
-      <div className="flex min-h-14 items-center justify-between gap-3 rounded-card border border-border bg-surface px-4">
-        <span className="min-w-0"><span className="block text-sm font-medium">{x("Avisarme antes")}</span>
-          <span className="block text-xs text-ink-3">{notify.on ? `${notify.days} ${notify.days === 1 ? x("día") : x("días")} ${x("de antelación")}` : x("Desactivado en Notificaciones")} · <Link href="/ajustes#notificaciones" className="underline">{x("Cambiar")}</Link></span></span>
-        <span role="img" aria-label={notify.on ? x("Activado") : x("Desactivado")} className={`h-7 w-12 shrink-0 rounded-full p-0.5 ${notify.on ? "bg-accent" : "bg-track"}`}><span className={`block size-6 rounded-full bg-bg transition-transform ${notify.on ? "translate-x-5" : ""}`} /></span>
+      <div className="flex flex-col gap-2 rounded-card border border-border bg-surface px-4 py-2">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <span id="remind-label" className="text-sm font-medium">{x("Avisarme antes")}</span>
+          <button type="button" role="switch" aria-checked={remindOn} aria-labelledby="remind-label" disabled={!notify.on} onClick={() => setRemind(remindOn ? 0 : notify.days)}
+            className="grid min-h-11 min-w-12 shrink-0 place-items-center disabled:opacity-50">
+            <span aria-hidden className={`block h-7 w-12 rounded-full p-0.5 ${remindOn ? "bg-accent" : "bg-track"}`}><span className={`block size-6 rounded-full bg-bg transition-transform ${remindOn ? "translate-x-5" : ""}`} /></span>
+          </button>
+        </div>
+        {remindOn && (
+          <select value={remindDays} onChange={(e) => setRemind(Number(e.target.value))} aria-label={x("Días de antelación")} className={FIELD}>
+            <option value={1}>{x("1 día antes")}</option><option value={3}>{x("3 días antes")}</option><option value={7}>{x("7 días antes")}</option>
+          </select>
+        )}
+        <p className="pb-1 text-xs text-ink-3">{notify.on ? x("Solo para este gasto fijo.") : x("Los avisos de gastos fijos están desactivados.")} <Link href="/ajustes#notificaciones" className="underline">{x("Ajustes → Notificaciones")}</Link></p>
       </div>
 
       {pending && <p role="status" className="text-sm text-ink-2">✓ {x("Gasto fijo guardado.")}</p>}

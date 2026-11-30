@@ -7,6 +7,7 @@ import { MAX_AMOUNT_CENTS } from "@/lib/money";
 import { RULES } from "@/lib/security/rate-limit";
 import { allow } from "@/lib/security/user-limit";
 import { createClient } from "@/lib/supabase/server";
+import { shoppingCategory } from "@/lib/shopping-category";
 import { rpcMessage } from "@/server/rpc-error";
 import { saveExpense } from "./expenses";
 
@@ -65,7 +66,7 @@ export async function finishShopping(input: unknown): Promise<Res & { expenseId?
     supabase.from("space_members").select("id").eq("space_id", p.data.spaceId).eq("user_id", user.id).maybeSingle(),
   ]);
   if (!space || space.kind === "personal" || !members || !me) return { ok: false, error: x("No autorizado.") };
-  const groceries = cats?.find((c) => c.system_key === "cat.groceries") ?? cats?.find((c) => c.system_key === "cat.purchase") ?? cats?.find((c) => c.system_key === "cat.food");
+  const groceries = shoppingCategory(cats ?? []);
 
   const saved = await saveExpense({
     clientId: crypto.randomUUID(), spaceId: p.data.spaceId, description: x("Compra"), categoryId: groceries?.id ?? null, spentAt: new Date().toISOString().slice(0, 10),

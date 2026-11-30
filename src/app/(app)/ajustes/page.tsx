@@ -29,7 +29,7 @@ import { requireUser, listMySpaces } from "@/server/spaces";
 import { changePassword, signOut, upgradeGuest } from "@/server/actions/auth";
 
 
-export const metadata: Metadata = { title: "Ajustes" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Ajustes") });
 
 export default async function SettingsPage() {
   const [x, user, spaces, t, locale, jar, supabase] = await Promise.all([getTx(), requireUser(), listMySpaces(), getTranslations("more"), getLocale(), cookies(), createClient()]);
@@ -131,7 +131,7 @@ export default async function SettingsPage() {
               <ActionForm key={s.id} action={setMirrorPref} optimistic submit={x("Guardar")} tone="plain" className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3">
                 <input type="hidden" name="spaceId" value={s.id} />
                 <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="enabled" defaultChecked={pr?.enabled ?? true} /> {s.name}</label>
-                <select name="fundId" defaultValue={pr?.fund_id ?? ""} aria-label={`Fondo para ${s.name}`} className={inputClass}>
+                <select name="fundId" defaultValue={pr?.fund_id ?? ""} aria-label={`${x("Fondo para")} ${s.name}`} className={inputClass}>
                   <option value="">{x("Fondo automático")}</option>
                   {pFunds?.map((f) => <option key={f.id} value={f.id}>{displayName(x, f.name, f.system_key)}</option>)}
                 </select>

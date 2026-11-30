@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { addMonths, monthStart, summarizeFund } from "@/lib/money";
 import { displayName } from "@/lib/system-names";
-import { daysBetween, fixedExpensePayload, usersForLead } from "@/lib/fixed-advance";
+import { daysBetween, fixedExpensePayload, usersForExpense } from "@/lib/fixed-advance";
 import { isCronAuthorized } from "@/lib/security/cron";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPlan } from "@/server/plan";
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 
     // 1. Gastos fijos que vencen en 1, 3 o 7 días: cada persona recibe el aviso con la antelación que eligió
     const horizon = new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10);
-    const { data: due } = await admin.from("recurring_expenses").select("id, space_id, description, next_run").eq("active", true).gte("next_run", tomorrow).lte("next_run", horizon).limit(2000);
+    const { data: due } = await admin.from("recurring_expenses").select("id, space_id, description, next_run, remind_days").eq("active", true).gte("next_run", tomorrow).lte("next_run", horizon).limit(2000);
     const dueUsers = new Map<string, string[]>();
     for (const r of due ?? []) if (!dueUsers.has(r.space_id)) dueUsers.set(r.space_id, await usersOf(r.space_id));
     const everyone = [...new Set([...dueUsers.values()].flat())];
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     const adv = (advPrefs ?? []).map((p) => ({ userId: p.user_id as string, advance: p.fixed_advance_days as number }));
     for (const r of due ?? []) {
       const daysLeft = daysBetween(today, r.next_run);
-      await notify(usersForLead(adv, dueUsers.get(r.space_id) ?? [], daysLeft), "fixed_tomorrow", fixedExpensePayload(r.description, daysLeft), `${r.id}:${r.next_run}`);
+      await notify(usersForExpense(r.remind_days, adv, dueUsers.get(r.space_id) ?? [], daysLeft), "fixed_tomorrow", fixedExpensePayload(r.description, daysLeft), `${r.id}:${r.next_run}`);
     }
 
     // Día de cobro: un aviso por cada ingreso que se repite apuntado hoy, sin importes

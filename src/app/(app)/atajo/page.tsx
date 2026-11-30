@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getTx } from "@/i18n/tx";
 import { publicEnv } from "@/lib/env";
 
-export const metadata: Metadata = { title: "Atajo de Siri" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Atajo de Siri") });
 
 export default async function ShortcutPage() {
   const x = await getTx();

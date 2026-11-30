@@ -4,9 +4,12 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
 import { formatMoney } from "@/lib/money";
 
-export const metadata: Metadata = {
-  title: "Fifti · Cuentas claras en casa, en pareja y de fiesta",
-  description: "Gastos personales, de pareja y de grupo conectados: tu parte de cada grupo entra sola en tu plan del mes.",
+export const generateMetadata = async (): Promise<Metadata> => {
+  const x = await getTx();
+  return {
+    title: x("Fifti · Cuentas claras en casa, en pareja y de fiesta"),
+    description: x("Gastos personales, de pareja y de grupo conectados: tu parte de cada grupo entra sola en tu plan del mes."),
+  };
 };
 
 const BUBBLES = [

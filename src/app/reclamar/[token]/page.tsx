@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isValidToken } from "@/lib/security/tokens";
 import { claimMember } from "@/server/actions/join";
 
-export const metadata: Metadata = { title: "Reclamar perfil", robots: { index: false } };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Reclamar perfil"), robots: { index: false } });
 
 export default async function ClaimPage({ params }: { params: Promise<{ token: string }> }) {
   const x = await getTx();

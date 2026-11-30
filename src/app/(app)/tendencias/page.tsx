@@ -9,7 +9,7 @@ import { computeTrends } from "@/lib/trends";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Tendencias" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Tendencias") });
 
 const arrow = (bp: number | null) => (bp === null ? "—" : `${bp > 0 ? "▲ +" : bp < 0 ? "▼ " : ""}${Math.round(bp / 100)} %`);
 

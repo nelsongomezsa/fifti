@@ -15,7 +15,7 @@ import { addMonths, formatMoney, isMonthStart, monthStart } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Movimientos" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Movimientos") });
 
 type SP = { tipo?: string; mes?: string; cat?: string; fondo?: string; persona?: string; pago?: string; tag?: string; q?: string; cuenta?: string };
 const esc = (s: string) => s.replace(/[\\%_,()]/g, " ").trim().slice(0, 50);
@@ -80,16 +80,19 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
   });
   const catName = new Map((cats ?? []).map((c) => [c.id, displayName(x, c.name, c.system_key)]));
   const entradas = incomes.reduce((a, i) => a + i.amount_cents, 0) + contribs.reduce((a, c) => a + c.paid_cents, 0);
+  // «Tu parte» de los gastos de grupo es dinero que sale: cuenta en Salidas y va en su día como el resto
+  const shares = (tipo && tipo !== "gastos") || onlyExpenseFilters || sp.cuenta ? [] : (mirrors ?? []).filter((m) => !needle || m.label.toLowerCase().includes(needle));
   // Los totales se suman en la moneda del espacio; cada fila muestra además el importe tal y como se apuntó
-  const salidas = rows.reduce((a, e) => a + e.amount_base_cents, 0);
+  const salidas = rows.reduce((a, e) => a + e.amount_base_cents, 0) + shares.reduce((a, m) => a + m.amount_cents, 0);
   const cur = active.currency;
   const catInfo = new Map((cats ?? []).map((c) => [c.id, { sysName: c.system_key as string | null, color: (fundColors ?? []).find((f) => f.id === c.fund_id)?.color ?? "#9AA3AF" }]));
   const todayIso = new Date().toISOString().slice(0, 10), yesterdayIso = new Date(Date.parse(`${todayIso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
   const dayLabel = (iso: string) => (iso === todayIso ? x("Hoy") : iso === yesterdayIso ? x("Ayer") : new Date(`${iso}T00:00:00Z`).toLocaleDateString(x.locale, { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }));
-  type Other = { id: string; kind: "income" | "transfer" | "contribution"; date: string; cents: number; currency: string; title: string; sub: string; href?: string; deleteId?: string };
+  type Other = { id: string; kind: "income" | "transfer" | "contribution" | "share"; date: string; cents: number; currency: string; title: string; sub: string; href?: string; deleteId?: string };
   // Ingresos: los míos (o, quien administra, los de personas sin cuenta). Traspasos: los que apunté.
   const myIncome = (memberId: string) => memberId === me?.id || (me?.role === "owner" && !members?.find((m) => m.id === memberId)?.user_id);
   const others: Other[] = [
+    ...shares.map((m) => ({ id: `m${m.id}`, kind: "share" as const, date: m.spent_at, cents: m.amount_cents, currency: cur, title: `${x("Tu parte de")} ${m.label}`, sub: x("Reflejo de grupo") })),
     ...incomes.map((i) => ({ id: `i${i.id}`, kind: "income" as const, date: i.received_at as string, cents: i.amount_cents, currency: cur, title: i.source, sub: [x("Ingreso"), accById.get(i.account_id ?? "")?.name].filter(Boolean).join(" · "), href: "/inicio/ingresos", deleteId: myIncome(i.member_id) ? i.id : undefined })),
     ...contribs.map((c) => ({ id: `c${c.id}`, kind: "contribution" as const, date: (c.paid_at ?? month) as string, cents: c.paid_cents, currency: cur, title:`${x("Aportación de")} ${memberName.get(c.member_id) ?? "—"}`, sub: x("Aportación al hogar") })),
     ...transfers.map((t) => ({ id: `t${t.id}`, kind: "transfer" as const, date: t.transfer_date as string, cents: t.amount_cents, currency: accById.get(t.from_account)?.currency ?? cur, title:`${accById.get(t.from_account)?.name ?? "—"} → ${accById.get(t.to_account)?.name ?? "—"}`, sub: [x("Traspaso"), t.note].filter(Boolean).join(" · "), href: `/cuentas/${t.from_account}`, deleteId: t.user_id === user.id ? t.id : undefined })),
@@ -125,16 +128,6 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
       </p>
 
       <PendingExpenseRows spaceId={active.id} month={month} />
-      {(mirrors ?? []).length > 0 && !tipo && (
-        <ul className="flex flex-col gap-2" aria-label={x("Tu parte de gastos de grupo")}>
-          {mirrors!.map((mr) => (
-            <li key={mr.id} className="flex min-h-14 items-center justify-between gap-3 rounded-card border border-dashed border-border px-4 py-3">
-              <span><span className="block font-medium">{x("Tu parte de")}{" "}{mr.label}</span><span className="text-sm text-ink-3">{mr.spent_at} {x("· reflejo de grupo")}</span></span>
-              <span className="money font-mono">−{formatMoney(mr.amount_cents, cur, x.locale)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
       {total === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center">
           <p className="font-semibold">{x("Aún no hay movimientos")}</p>
@@ -147,26 +140,27 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
           {dayKeys.map((day) => {
             const list = rows.filter((e) => e.spent_at === day);
             const rest = others.filter((o) => o.date === day);
-            const net = rest.reduce((a, o) => a + (o.kind === "transfer" ? 0 : o.cents), 0) - list.reduce((a, e) => a + e.amount_base_cents, 0);
+            const net = rest.reduce((a, o) => a + (o.kind === "transfer" ? 0 : o.kind === "share" ? -o.cents : o.cents), 0) - list.reduce((a, e) => a + e.amount_base_cents, 0);
             return (
               <section key={day} aria-label={dayLabel(day)}>
                 <h2 className="mb-2 flex items-baseline justify-between px-1 text-sm text-ink-3"><span className="first-letter:uppercase">{dayLabel(day)}</span><span className="money font-mono">{net > 0 ? "+" : net < 0 ? "−" : ""}{formatMoney(Math.abs(net), cur, x.locale)}</span></h2>
                 <ul className="flex flex-col gap-2">
                   {rest.map((o) => {
+                    const neutral = o.kind === "transfer" || o.kind === "share";
                     const body = (
                       <>
-                        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full" style={{ background: o.kind === "transfer" ? "#A78BFA2e" : "#C8F0602e", color: o.kind === "transfer" ? "#A78BFA" : "#C8F060" }}>
-                          {o.kind === "transfer" ? <ArrowRightLeft size={20} /> : o.kind === "contribution" ? <Users size={20} /> : <Wallet size={20} />}
+                        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full" style={{ background: neutral ? "#A78BFA2e" : "#C8F0602e", color: neutral ? "#A78BFA" : "#C8F060" }}>
+                          {o.kind === "transfer" ? <ArrowRightLeft size={20} /> : o.kind === "income" ? <Wallet size={20} /> : <Users size={20} />}
                         </span>
                         <span className="min-w-0 flex-1"><span className="block truncate font-medium">{o.title}</span><span className="block truncate text-sm text-ink-3">{o.sub}</span></span>
-                        <span className={`money shrink-0 font-mono ${o.kind === "transfer" ? "text-ink-2" : "text-lime"}`}>{o.kind === "transfer" ? "⇄ " : "+"}{formatMoney(o.cents, o.currency, x.locale)}</span>
+                        <span className={`money shrink-0 font-mono ${o.kind === "transfer" ? "text-ink-2" : o.kind === "share" ? "" : "text-lime"}`}>{o.kind === "transfer" ? "⇄ " : o.kind === "share" ? "−" : "+"}{formatMoney(o.cents, o.currency, x.locale)}</span>
                       </>
                     );
-                    const cls = "flex min-h-16 items-center gap-3 rounded-card border border-border bg-surface px-3 py-3";
+                    const cls = `flex min-h-16 items-center gap-3 rounded-card border border-border bg-surface px-3 py-3 ${o.kind === "share" ? "border-dashed" : ""}`;
                     const content = o.href ? <Link href={o.href} className={`${cls} transition-colors hover:bg-surface-2`}>{body}</Link> : <div className={cls}>{body}</div>;
                     return (
                       <li key={o.id}>
-                        {o.deleteId && o.kind !== "contribution" ? (
+                        {o.deleteId && (o.kind === "income" || o.kind === "transfer") ? (
                           <SwipeRow id={o.deleteId} name={o.title} kind={o.kind} confirm={incomeAsk.get(o.deleteId)} secondary={o.kind === "income" ? { label: x("Editar"), href: "/inicio/ingresos" } : undefined}>{content}</SwipeRow>
                         ) : content}
                       </li>

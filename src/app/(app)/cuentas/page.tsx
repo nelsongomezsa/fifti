@@ -12,7 +12,7 @@ import { loadAccounts } from "@/server/accounts";
 import { sumIn } from "@/server/fx";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Mis cuentas" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Mis cuentas") });
 
 export default async function AccountsPage() {
   const [x, user, spaces, supabase] = await Promise.all([getTx(), requireUser(), listMySpaces(), createClient()]);

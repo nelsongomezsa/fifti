@@ -11,7 +11,7 @@ import { uuidSchema } from "@/lib/validation/spaces";
 import { addCategory, addFund } from "@/server/actions/expenses";
 import { requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Fondos y categorías" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Fondos y categorías") });
 
 const KINDS = [["fixed", "Fijos"], ["variable", "Variable"], ["leisure", "Ocio"], ["savings", "Ahorro"], ["investment", "Inversión"], ["emergency", "Imprevistos"], ["other", "Otro"]] as const;
 

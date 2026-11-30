@@ -4,8 +4,9 @@ import Link from "next/link";
 import { PasswordForm } from "@/components/ui/PasswordForm";
 import { safeNext } from "@/lib/validation/auth";
 import { signUp } from "@/server/actions/auth";
+import { getTx } from "@/i18n/tx";
 
-export const metadata: Metadata = { title: "Crear cuenta" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Crear cuenta") });
 
 export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const safe = safeNext((await searchParams).next);

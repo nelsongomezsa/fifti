@@ -6,7 +6,7 @@ import { createSpace } from "@/server/actions/spaces";
 import { CurrencySelect } from "@/components/money/CurrencySelect";
 import { listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Nuevo espacio" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Nuevo espacio") });
 
 const TEMPLATES = [
   ["night", "Noche"], ["dinner", "Cena"], ["trip", "Viaje"], ["flat", "Piso"],

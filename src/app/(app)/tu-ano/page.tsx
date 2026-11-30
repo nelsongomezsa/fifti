@@ -7,7 +7,7 @@ import { fillSeries, formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Tu año en Fifti" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Tu año en Fifti") });
 
 const MONTH = (i: number, locale: string) => new Date(Date.UTC(2000, i, 1)).toLocaleDateString(locale, { month: "long", timeZone: "UTC" });
 

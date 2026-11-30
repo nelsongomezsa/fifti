@@ -14,7 +14,7 @@ import { deleteGoalAndGo } from "@/server/actions/delete";
 import { addContribution, addMilestone, saveRule, toggleMilestone, updateGoal } from "@/server/actions/savings";
 import { requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Meta de ahorro" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Meta de ahorro") });
 
 const SOURCE = { manual: "Manual", roundup: "Redondeo", income_rule: "% del ingreso", month_surplus: "Sobrante del mes", challenge: "Reto" } as const;
 
@@ -141,7 +141,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
               return (
                 <li key={r.id}>
                   <SwipeRow id={r.id} name={label} kind="saving_rule">
-                    <div className="flex min-h-12 items-center rounded-card border border-border bg-surface px-4 py-2 text-sm">{label}</div>
+                    <div className="flex min-h-12 items-center rounded-card border border-border bg-surface px-4 py-2 text-sm"><span className={r.kind === "roundup" ? "money" : undefined}>{label}</span></div>
                   </SwipeRow>
                 </li>
               );

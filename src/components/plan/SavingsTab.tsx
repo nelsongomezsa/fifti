@@ -43,7 +43,7 @@ export async function SavingsTab({ active }: { active: { id: string; kind: "pers
                 secondary={canEdit ? { label: x("Editar"), href: `/ahorro/${g.id}` } : undefined}>
               <Link href={`/ahorro/${g.id}`} className="block rounded-card border border-border bg-surface p-4">
                 <p className="flex items-center justify-between"><span className="font-medium">{g.emoji ? `${g.emoji} ` : ""}{g.name}</span><span className="text-xs text-ink-3">{x(KIND[g.kind as keyof typeof KIND])}</span></p>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-track" role="progressbar" aria-valuenow={Math.round(p.pctBp / 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`Progreso de ${g.name}`}>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-track" role="progressbar" aria-valuenow={Math.round(p.pctBp / 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${x("Progreso de")} ${g.name}`}>
                   <div className="h-full rounded-full" style={{ width: `${p.pctBp / 100}%`, background: p.pctBp >= 10000 ? "var(--lime)" : "var(--lilac)" }} />
                 </div>
                 <p className="money mt-2 flex justify-between font-mono text-xs text-ink-2"><span>{formatMoney(p.contributed, active.currency, x.locale)} {x("de")}{" "}{formatMoney(g.target_cents, active.currency, x.locale)}</span><span>{Math.round(p.pctBp / 100)} %</span></p>

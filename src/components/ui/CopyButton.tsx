@@ -4,7 +4,7 @@
 import { useTx } from "@/i18n/tx-client";
 import { useState } from "react";
 
-export function CopyButton({ text, label, shareTitle }: { text: string; label?: string; shareTitle?: string }) {
+export function CopyButton({ text, label, shareTitle }: { text: string; label?: React.ReactNode; shareTitle?: string }) {
   const x = useTx();
   const [done, setDone] = useState(false);
   return (

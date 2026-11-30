@@ -5,8 +5,9 @@ import { ClearLocalData } from "@/components/pwa/ClearLocalData";
 import { AuthForm } from "@/components/ui/AuthForm";
 import { safeNext } from "@/lib/validation/auth";
 import { logIn } from "@/server/actions/auth";
+import { getTx } from "@/i18n/tx";
 
-export const metadata: Metadata = { title: "Entrar" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Entrar") });
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { error, next } = await searchParams;

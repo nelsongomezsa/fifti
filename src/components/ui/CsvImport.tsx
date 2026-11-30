@@ -117,7 +117,7 @@ export function CsvImport({ spaceId, currency: spaceCurrency, accounts = [] }: {
           )}
           {accountId && preview.closingBalanceCents !== undefined && !adjusted && preview.closingBalanceCents !== accounts.find((a) => a.id === accountId)?.balanceCents && (
             <button type="button" disabled={busy} onClick={async () => { setBusy(true); const r = await adjustBalance({ accountId, targetCents: preview.closingBalanceCents!, note: x("Saldo del extracto") }).catch(() => null); setBusy(false); setAdjusted(!!r?.ok); setResult(r?.ok ? x("Saldo ajustado al del extracto.") : (r?.error ?? x("Error"))); }} className="min-h-11 rounded-full border border-border px-4 text-sm font-semibold">
-              {x("Ajustar saldo al del extracto")}: {formatMoney(preview.closingBalanceCents, currency, x.locale)}</button>
+              {x("Ajustar saldo al del extracto")}: <span className="money">{formatMoney(preview.closingBalanceCents, currency, x.locale)}</span></button>
           )}
           {preview.rows.length > 0 && (
             <button disabled={busy || chosen.length === 0} className="min-h-12 rounded-full bg-accent px-5 font-semibold text-on-accent disabled:opacity-60"
@@ -129,7 +129,7 @@ export function CsvImport({ spaceId, currency: spaceCurrency, accounts = [] }: {
                 setResult(r.ok ? `${x("Importados")} ${r.imported}${r.failed ? `, ${r.failed} ${x("no se han podido guardar")}` : ""}.` : (r.error ?? x("Error")));
                 if (r.ok) { setPreview(null); setFile(null); setInputKey((k) => k + 1); }
               }}>
-              {x("Importar")} {chosen.length} {chosen.length === 1 ? x("gasto") : x("gastos")} · {formatMoney(total, currency, x.locale)}</button>
+              {x("Importar")} {chosen.length} {chosen.length === 1 ? x("gasto") : x("gastos")} · <span className="money">{formatMoney(total, currency, x.locale)}</span></button>
           )}
         </div>
       )}

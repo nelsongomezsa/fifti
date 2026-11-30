@@ -11,7 +11,7 @@ import { SwipeRow } from "@/components/ui/SwipeRow";
 import { addShoppingItem, finishShopping, realtimeAccess, toggleShoppingItem, type ShoppingItem } from "@/server/actions/shopping";
 
 /** Lista de la compra compartida: cambios al instante, en directo para todos los miembros (Realtime con RLS) y con sondeo de respaldo. */
-export function ShoppingList({ spaceId, items: initial, names, currency }: { spaceId: string; items: ShoppingItem[]; names: Record<string, string>; currency: string }) {
+export function ShoppingList({ spaceId, items: initial, names, currency, category }: { spaceId: string; items: ShoppingItem[]; names: Record<string, string>; currency: string; category: string | null }) {
   const x = useTx();
   const router = useRouter();
   const [, startRefresh] = useTransition();
@@ -138,9 +138,11 @@ export function ShoppingList({ spaceId, items: initial, names, currency }: { spa
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60" onClick={() => !busy && setFinishing(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="fin-title" onClick={(e) => e.stopPropagation()} className="anim-sheet m-4 w-full max-w-sm rounded-[24px] border border-border bg-surface-2 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
             <h2 id="fin-title" className="text-lg font-bold">{x("Terminar compra")}</h2>
-            <p className="mt-1 text-sm text-ink-2">{x("Dinos cuánto ha sido. Se apunta como gasto de esta burbuja, en Súper y repartido como siempre, con los artículos marcados como nota. Lo que no hayas marcado pasa a la lista nueva.")}</p>
+            <p className="mt-1 text-sm text-ink-2">{(category
+              ? x("Dinos cuánto ha sido. Se apunta como gasto de este espacio, en {categoria} y repartido como siempre, con los artículos marcados como nota. Lo que no hayas marcado pasa a la lista nueva.").replace("{categoria}", category)
+              : x("Dinos cuánto ha sido. Se apunta como gasto de este espacio, sin categoría y repartido como siempre, con los artículos marcados como nota. Lo que no hayas marcado pasa a la lista nueva."))}</p>
             <input autoFocus value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" placeholder="45,30" aria-label={x("Total de la compra")} className="mt-3 min-h-12 w-full rounded-card border border-border bg-surface px-4 font-mono text-lg text-ink" />
-            {parseToCents(total) ? <p className="mt-1 text-xs text-ink-3">{formatMoney(parseToCents(total)!, currency, x.locale)}</p> : null}
+            {parseToCents(total) ? <p className="money mt-1 text-xs text-ink-3">{formatMoney(parseToCents(total)!, currency, x.locale)}</p> : null}
             {error && <p role="alert" className="mt-2 text-sm text-over-text">{error}</p>}
             <div className="mt-4 flex gap-3">
               <button type="button" disabled={busy} onClick={() => setFinishing(false)} className="min-h-12 flex-1 rounded-full border border-border font-semibold">{x("Cancelar")}</button>

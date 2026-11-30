@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { monthStart } from "@/lib/money";
 import { listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Aportar al hogar" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Aportar al hogar") });
 
 export default async function ContributePage() {
   const [x, user, spaces, supabase] = await Promise.all([getTx(), requireUser(), listMySpaces(), createClient()]);

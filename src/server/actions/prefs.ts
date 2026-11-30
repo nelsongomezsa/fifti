@@ -6,6 +6,7 @@ import { getTx } from "@/i18n/tx";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { markSheetStale } from "@/server/sheet-stale";
 import { RULES } from "@/lib/security/rate-limit";
 import { allow } from "@/lib/security/user-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -24,6 +25,7 @@ export async function setLocale(fd: FormData) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (data.user && !data.user.is_anonymous) await supabase.from("profiles").update({ locale }).eq("id", data.user.id);
+  await markSheetStale(); // los nombres de las categorías van en el idioma de la app
   revalidatePath("/", "layout");
 }
 
@@ -49,6 +51,7 @@ export async function toggleAiPhrases() {
   if (!data.user || data.user.is_anonymous) return;
   const { data: p } = await supabase.from("profiles").select("ai_phrases").eq("id", data.user.id).maybeSingle();
   await supabase.from("profiles").update({ ai_phrases: !p?.ai_phrases }).eq("id", data.user.id);
+  await markSheetStale();
   revalidatePath("/", "layout");
 }
 

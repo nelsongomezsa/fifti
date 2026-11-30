@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadAccounts } from "@/server/accounts";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Importar y exportar" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Importar y exportar") });
 
 export default async function CsvPage() {
   const x = await getTx();

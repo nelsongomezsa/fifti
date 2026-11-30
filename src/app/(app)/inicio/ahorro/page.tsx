@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getTx } from "@/i18n/tx";
 import { formatMoney, lastMonths } from "@/lib/money";
 import { savingsSeries } from "@/lib/savings-series";
 import { detailContext } from "@/server/inicio-detail";
 import { loadOverview, seriesFor } from "@/server/overview";
 
-export const metadata: Metadata = { title: "Tasa de ahorro" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Tasa de ahorro") });
 
 export default async function SavingsDetailPage() {
   const { x, active, supabase, month, today } = await detailContext();

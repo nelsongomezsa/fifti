@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getTx } from "@/i18n/tx";
 import { projectRecurring } from "@/lib/calendar";
 import { formatMoney } from "@/lib/money";
 import { detailContext } from "@/server/inicio-detail";
 import { loadOverview } from "@/server/overview";
 
-export const metadata: Metadata = { title: "Previsión de fin de mes" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Previsión de fin de mes") });
 
 export default async function ForecastPage() {
   const { x, active, supabase, month, monthName, today } = await detailContext();
@@ -27,7 +28,7 @@ export default async function ForecastPage() {
     .filter((c) => c.date >= today).sort((a, b2) => a.date.localeCompare(b2.date) || a.label.localeCompare(b2.label));
   const pendingTotal = pending.reduce((a, c) => a + c.cents, 0);
 
-  const line = (label: string, value: number, opts: { sign?: "+" | "−" | "="; strong?: boolean; hint?: string } = {}) => (
+  const line = (label: string, value: number, opts: { sign?: "+" | "−" | "="; strong?: boolean; hint?: React.ReactNode } = {}) => (
     <li className={`flex items-start justify-between gap-3 py-3 ${opts.strong ? "font-semibold" : ""}`}>
       <span className="min-w-0"><span className="block">{opts.sign && <span aria-hidden className="mr-2 text-ink-3">{opts.sign}</span>}{label}</span>{opts.hint && <span className="mt-0.5 block text-xs font-normal text-ink-3">{opts.hint}</span>}</span>
       <span className={`money shrink-0 font-mono ${opts.strong && value < 0 ? "text-over-text" : ""}`}>{fmt(value)}</span>
@@ -45,7 +46,7 @@ export default async function ForecastPage() {
       <ul className="divide-y divide-border rounded-card border border-border bg-surface px-4">
         {line(x("Ingresos del mes"), b.income)}
         {line(x("Llevas gastado"), b.spent, { sign: "−" })}
-        {line(x("Gastos fijos que quedan por pagar"), b.pendingFixed, { sign: "−", hint: `${x("El plan prevé")} ${fmt(plannedFixed)} ${x("y llevas")} ${fmt(spentFixed)}` })}
+        {line(x("Gastos fijos que quedan por pagar"), b.pendingFixed, { sign: "−", hint: <>{x("El plan prevé")} <span className="money">{fmt(plannedFixed)}</span> {x("y llevas")} <span className="money">{fmt(spentFixed)}</span></> })}
         {line(x("Gasto del día a día que queda previsto"), b.pendingVariable, { sign: "−", hint: x("Lo que falta de tus fondos de día a día y ocio") })}
         {line(x("Te sobrará el día 30"), b.projectedLeftover, { sign: "=", strong: true })}
       </ul>

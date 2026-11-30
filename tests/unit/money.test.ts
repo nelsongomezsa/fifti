@@ -96,7 +96,7 @@ describe("formato de dinero (único helper)", () => {
     expect(formatMoney(210000, "EUR", "en-GB")).toBe("€2,100.00");
     expect(formatMoney(171500, "USD", "en-GB")).toBe("US$1,715.00");
   });
-  it("importes negativos", () => { expect(n(formatMoney(-210000))).toBe("-2.100,00 €"); });
+  it("importes negativos", () => { expect(n(formatMoney(-210000))).toBe("−2.100,00 €"); });
   it("número solo para CSV", () => {
     expect(formatAmount(210000)).toBe("2.100,00");
     expect(formatAmount(210000, "en-GB")).toBe("2,100.00");

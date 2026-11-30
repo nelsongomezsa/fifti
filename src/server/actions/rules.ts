@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { markSheetStale } from "@/server/sheet-stale";
 import { z } from "zod";
 import { getTx } from "@/i18n/tx";
 import { RULES } from "@/lib/security/rate-limit";
@@ -39,6 +40,7 @@ export async function createRule(_prev: FormState, fd: FormData): Promise<FormSt
     space_id: p.data.spaceId, match_text: p.data.matchText, match_type: p.data.matchType, category_id: p.data.categoryId, priority: (last?.[0]?.priority ?? 0) + 10,
   });
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/reglas");
   return { message: x("Regla creada.") };
 }
@@ -52,6 +54,7 @@ export async function updateRule(_prev: FormState, fd: FormData): Promise<FormSt
   if (!(await allow(RULES.rules, user.id))) return { error: x("Demasiados intentos. Espera un rato.") };
   const { error } = await supabase.from("category_rules").update({ match_text: p.data.matchText, match_type: p.data.matchType, category_id: p.data.categoryId }).eq("id", p.data.id).eq("space_id", p.data.spaceId);
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/reglas");
   return { message: x("Regla guardada.") };
 }
@@ -68,6 +71,7 @@ export async function moveRule(fd: FormData) {
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j]!, ids[i]!];
   await Promise.all(ids.map((id, n) => supabase.from("category_rules").update({ priority: (n + 1) * 10 }).eq("id", id).eq("space_id", p.data.spaceId)));
+  await markSheetStale();
   revalidatePath("/reglas");
 }
 
@@ -82,6 +86,7 @@ export async function acceptRuleHint(input: unknown): Promise<{ ok: boolean; err
   const { data: last } = await supabase.from("category_rules").select("priority").eq("space_id", p.data.spaceId).order("priority", { ascending: false }).limit(1);
   const { error } = await supabase.from("category_rules").insert({ space_id: p.data.spaceId, match_text: p.data.text, match_type: "contains", category_id: p.data.categoryId, priority: (last?.[0]?.priority ?? 0) + 10 });
   if (error) return { ok: false, error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/reglas");
   return { ok: true };
 }

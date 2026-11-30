@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { acceptInvite, joinAsGuest } from "@/server/actions/join";
 import { lookupLink } from "@/server/links";
 
-export const metadata: Metadata = { title: "Unirse", robots: { index: false }, referrer: "no-referrer" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Unirse"), robots: { index: false }, referrer: "no-referrer" });
 
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const x = await getTx();

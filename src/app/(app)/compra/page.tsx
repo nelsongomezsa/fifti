@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ShoppingList } from "@/components/shopping/ShoppingList";
 import { getTx } from "@/i18n/tx";
+import { shoppingCategory } from "@/lib/shopping-category";
+import { displayName } from "@/lib/system-names";
 import { createClient } from "@/lib/supabase/server";
 import type { ShoppingItem } from "@/server/actions/shopping";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Lista de la compra" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Lista de la compra") });
 
 export default async function ShoppingPage() {
   const x = await getTx();
@@ -23,11 +25,13 @@ export default async function ShoppingPage() {
     );
   }
   const supabase = await createClient();
-  const [{ data: rows }, { data: members }, { data: space }] = await Promise.all([
+  const [{ data: rows }, { data: members }, { data: space }, { data: cats }] = await Promise.all([
     supabase.from("shopping_items").select("id, text, quantity, checked, added_by, shopping_lists!inner(closed_at)").eq("space_id", active.id).is("shopping_lists.closed_at", null).order("created_at"),
     supabase.from("space_members").select("user_id, display_name").eq("space_id", active.id),
     supabase.from("spaces").select("base_currency").eq("id", active.id).maybeSingle(),
+    supabase.from("categories").select("name, system_key").eq("space_id", active.id),
   ]);
+  const category = shoppingCategory(cats ?? []);
   const items: ShoppingItem[] = (rows ?? []).map((r) => ({ id: r.id, text: r.text, quantity: r.quantity, checked: r.checked, addedBy: r.added_by }));
   const names = Object.fromEntries((members ?? []).filter((m) => m.user_id).map((m) => [m.user_id as string, m.display_name]));
   return (
@@ -35,7 +39,7 @@ export default async function ShoppingPage() {
       {back}
       <h1 className="text-2xl font-bold">{x("Lista de la compra")}</h1>
       <p className="text-sm text-ink-3">{active.name}</p>
-      <ShoppingList spaceId={active.id} items={items} names={names} currency={space?.base_currency ?? "EUR"} />
+      <ShoppingList spaceId={active.id} items={items} names={names} currency={space?.base_currency ?? "EUR"} category={category ? displayName(x, category.name, category.system_key) : null} />
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { getTx } from "@/i18n/tx";
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { markSheetStale } from "@/server/sheet-stale";
 import { z } from "zod";
 import { publicEnv } from "@/lib/env";
 import { parseToCents } from "@/lib/money";
@@ -50,6 +51,7 @@ export async function createSpace(_prev: FormState, fd: FormData): Promise<FormS
     p_template: v.template ?? null, p_starts: v.startsOn ?? null, p_ends: v.endsOn ?? null,
   });
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/", "layout");
   redirect(`/espacio/${data as string}`);
 }
@@ -62,6 +64,7 @@ export async function addVirtualMember(_prev: FormState, fd: FormData): Promise<
   if (!user) return { error: x("Sesión caducada.") };
   const { error } = await supabase.rpc("add_virtual_member", { p_space: parsed.data.spaceId, p_name: parsed.data.name });
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath(`/espacio/${parsed.data.spaceId}`);
   return { ok: true, message: x("Miembro añadido.") };
 }
@@ -83,6 +86,7 @@ export async function saveShares(_prev: FormState, fd: FormData): Promise<FormSt
   if (!user) return { error: x("Sesión caducada.") };
   const { error } = await supabase.rpc("set_default_shares", { p_space: spaceId.data, p_shares: parsed.data });
   if (error) return { error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath(`/espacio/${spaceId.data}`);
   return { ok: true, message: x("Porcentajes guardados.") };
 }
@@ -125,6 +129,7 @@ export async function kickMember(fd: FormData) {
   const { supabase, user } = await session();
   if (!user) return;
   await supabase.rpc("kick_member", { p_member: id.data });
+  await markSheetStale();
   revalidatePath(`/espacio/${spaceId.data}`);
 }
 
@@ -170,6 +175,7 @@ export async function closeGroup(_prev: FormState, fd: FormData): Promise<FormSt
   if (space.archived_at) return { error: x("Este plan ya está cerrado.") };
   const { data, error } = await supabase.from("spaces").update({ archived_at: new Date().toISOString() }).eq("id", spaceId.data).select("id");
   if (error || !data?.length) return { error: x("No autorizado.") };
+  await markSheetStale();
   revalidatePath("/", "layout");
   return { ok: true, message: x("Plan cerrado y archivado.") };
 }
@@ -180,6 +186,7 @@ export async function reopenGroup(fd: FormData) {
   const { supabase, user } = await session();
   if (!user) return;
   await supabase.from("spaces").update({ archived_at: null }).eq("id", spaceId.data);
+  await markSheetStale();
   revalidatePath("/", "layout");
 }
 

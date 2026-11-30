@@ -12,7 +12,7 @@ import { closeGroup, createLink, reopenGroup } from "@/server/actions/spaces";
 import { loadSpaceBalance } from "@/server/balance";
 import { requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Cerrar plan" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Cerrar plan") });
 
 export default async function ClosePage({ params }: { params: Promise<{ id: string }> }) {
   const x = await getTx();

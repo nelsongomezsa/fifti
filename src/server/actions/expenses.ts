@@ -3,6 +3,7 @@
 import { getTx } from "@/i18n/tx";
 
 import { revalidatePath } from "next/cache";
+import { markSheetStale } from "@/server/sheet-stale";
 import { redirect, RedirectType } from "next/navigation";
 import { RULES } from "@/lib/security/rate-limit";
 import { allow } from "@/lib/security/user-limit";
@@ -276,6 +277,7 @@ export async function addFund(_prev: FormState, fd: FormData): Promise<FormState
   if (!user) return { error: x("Sesión caducada.") };
   const { error } = await supabase.from("funds").insert({ space_id: parsed.data.spaceId, name: parsed.data.name, kind: parsed.data.kind });
   if (error) return { error: x("No se ha podido crear el fondo.") };
+  await markSheetStale();
   revalidatePath(`/espacio/${parsed.data.spaceId}/fondos`);
   return { ok: true, message: x("Fondo creado.") };
 }
@@ -288,6 +290,7 @@ export async function addCategory(_prev: FormState, fd: FormData): Promise<FormS
   if (!user) return { error: x("Sesión caducada.") };
   const { error } = await supabase.from("categories").insert({ space_id: parsed.data.spaceId, fund_id: parsed.data.fundId, name: parsed.data.name });
   if (error) return { error: x("No se ha podido crear la categoría.") };
+  await markSheetStale();
   revalidatePath(`/espacio/${parsed.data.spaceId}/fondos`);
   return { ok: true, message: x("Categoría creada.") };
 }
@@ -303,7 +306,9 @@ export async function saveFavorite(input: unknown): Promise<{ ok: boolean; error
   const { error } = await supabase.from("favorites").insert({
     user_id: user.id, space_id: parsed.data.spaceId, label: parsed.data.label, amount_cents: parsed.data.amountCents, category_id: parsed.data.categoryId ?? null,
   });
-  return error ? { ok: false, error: x("No se ha podido guardar.") } : { ok: true };
+  if (error) return { ok: false, error: x("No se ha podido guardar.") };
+  await markSheetStale();
+  return { ok: true };
 }
 
 

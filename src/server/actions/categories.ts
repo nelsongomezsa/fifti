@@ -7,6 +7,7 @@ import { RULES } from "@/lib/security/rate-limit";
 import { allow } from "@/lib/security/user-limit";
 import { createClient } from "@/lib/supabase/server";
 import { rpcMessage } from "@/server/rpc-error";
+import { markSheetStale } from "@/server/sheet-stale";
 
 type Result = { ok: boolean; error?: string };
 
@@ -25,6 +26,7 @@ async function call(valid: boolean, fn: string, args: Record<string, unknown>): 
   if (!(await allow(RULES.deletes, data.user.id))) return { ok: false, error: x("Demasiados intentos. Espera un rato.") };
   const { error } = await supabase.rpc(fn, args);
   if (error) return { ok: false, error: x(rpcMessage(error)) };
+  await markSheetStale();
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -8,7 +8,7 @@ import { SheetShell } from "@/components/ui/SheetShell";
 import { SwipeRow } from "@/components/ui/SwipeRow";
 import { ExpenseSheet, type SheetPrefill } from "@/components/expense/ExpenseSheet";
 import { usePendingExpenses } from "@/components/expense/optimistic";
-import { SHEET_CONTEXT_STALE } from "@/lib/sheet-context";
+import { SHEET_CONTEXT_STALE, sheetVersion } from "@/lib/sheet-context";
 import { useTx } from "@/i18n/tx-client";
 import { removeItem } from "@/lib/offline/queue";
 import { submitExpense } from "@/lib/offline/submit";
@@ -30,9 +30,10 @@ type Toast =
 /** El aviso que devuelve la demo al intentar guardar (ya traducido por el servidor según el idioma). */
 const isDemoMessage = (m: string) => m === "Crea una cuenta para guardar" || m === "Create an account to save";
 
-const readCached = (): SheetContext | null => {
+const readCached = (anyVersion = false): SheetContext | null => {
   try {
     localStorage.removeItem("fifti:sheetCtx");
+    if (!anyVersion && (localStorage.getItem(`${CTX_CACHE_KEY}:v`) ?? "") !== sheetVersion()) return null;
     const c = JSON.parse(localStorage.getItem(CTX_CACHE_KEY) ?? "null") as SheetContext | null;
     if (!c || !Array.isArray(c.spaces) || !Array.isArray(c.favorites)) return null;
     const ok = c.spaces.every((s) => Array.isArray(s.members) && Array.isArray(s.categories) && Array.isArray(s.rules));
@@ -73,21 +74,31 @@ export function PlusButton({ activeSpaceId }: { activeSpaceId: string }) {
   /** Guardados en curso: «Deshacer» antes de que terminen espera al id real y lo borra */
   const inflight = useRef(new Map<string, Promise<{ ok: boolean; id?: string }>>());
 
+  /** Versión de los datos que hay en `ctx` */
+  const loaded = useRef("");
   const refreshCtx = useCallback(async () => {
+    const version = sheetVersion();
     try {
       const c = await loadSheetContext();
+      loaded.current = version;
       setCtx(c);
-      try { localStorage.setItem(CTX_CACHE_KEY, JSON.stringify(c)); } catch { /* sin almacenamiento */ }
+      try { localStorage.setItem(CTX_CACHE_KEY, JSON.stringify(c)); localStorage.setItem(`${CTX_CACHE_KEY}:v`, version); } catch { /* sin almacenamiento */ }
     } catch {
-      setCtx((cur) => cur ?? readCached()); // sin conexión: lo guardado en el dispositivo
+      setCtx((cur) => cur ?? readCached(true)); // sin conexión: lo guardado en el dispositivo
     }
   }, []);
+  /** Antes de enseñar la hoja o los favoritos: si algo cambió desde que se leyeron, se vuelven a leer (mientras, esqueleto). */
+  const ensureCtx = () => {
+    if (ctx && loaded.current === sheetVersion()) return;
+    if (loaded.current !== sheetVersion()) setCtx(null);
+    void refreshCtx();
+  };
 
   // Precarga: contexto guardado al instante y datos frescos cuando el navegador está libre
   useEffect(() => {
     const t0 = setTimeout(() => {
       const cached = readCached();
-      if (cached) setCtx(cached);
+      if (cached) { loaded.current = sheetVersion(); setCtx(cached); }
       const q = new URLSearchParams(window.location.search);
       if (q.get("nuevo") === "gasto") {
         setSheet({});
@@ -128,7 +139,7 @@ export function PlusButton({ activeSpaceId }: { activeSpaceId: string }) {
   const openSheet = (prefill: SheetPrefill = {}) => {
     setFavs(false);
     setSheet(prefill);
-    if (!ctx) void refreshCtx();
+    ensureCtx();
   };
 
   /** Guardado optimista: el gasto aparece ya en la lista y en Inicio; si el servidor falla se revierte. */
@@ -175,7 +186,7 @@ export function PlusButton({ activeSpaceId }: { activeSpaceId: string }) {
 
   const onDown = () => {
     longFired.current = false;
-    press.current = setTimeout(() => { longFired.current = true; setFavs(true); if (!ctx) void refreshCtx(); }, 500);
+    press.current = setTimeout(() => { longFired.current = true; setFavs(true); ensureCtx(); }, 500);
   };
 
   return (
@@ -275,7 +286,7 @@ export function PlusButton({ activeSpaceId }: { activeSpaceId: string }) {
             <>
               <span className="text-sm">
                 {toast.queued ? x("Guardado sin conexión en ") : x("Guardado en ")}{toast.spaceName}
-                {toast.shareCents > 0 && <span className="font-mono text-ink-2"> · {x("tu parte")} {formatMoney(toast.shareCents, toast.currency, x.locale)}</span>}
+                {toast.shareCents > 0 && <span className="font-mono text-ink-2"> · {x("tu parte")} <span className="money">{formatMoney(toast.shareCents, toast.currency, x.locale)}</span></span>}
               </span>
               <button type="button" onClick={undo} className="min-h-11 px-3 text-sm font-semibold">{x("Deshacer")}</button>
             </>

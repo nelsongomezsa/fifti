@@ -2,6 +2,7 @@ import { getTx } from "@/i18n/tx";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DefaultShares } from "@/components/spaces/DefaultShares";
 import { SpaceExit } from "@/components/spaces/SpaceExit";
 import { ActionForm, inputClass } from "@/components/ui/ActionForm";
 import { addVirtualMember, createClaimLink, createLink, kickMember, revokeLink, saveShares, setDailyBudget } from "@/server/actions/spaces";
@@ -9,9 +10,8 @@ import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation/spaces";
 import { requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Ajustes del espacio" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Ajustes del espacio") });
 
-const pct = (bp: number | null) => (bp === null ? "" : (bp / 100).toFixed(2).replace(".", ","));
 
 export default async function SpacePage({ params }: { params: Promise<{ id: string }> }) {
   const x = await getTx();
@@ -88,16 +88,7 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
             <h2 className="text-lg font-semibold">{x("Porcentaje por defecto")}</h2>
             <ActionForm action={saveShares} optimistic submit={x("Guardar porcentajes")} tone="plain">
               <input type="hidden" name="spaceId" value={id} />
-              {members?.map((m) => (
-                <label key={m.id} className="flex items-center justify-between gap-3 text-sm text-ink-2">
-                  {m.display_name}
-                  <span className="flex items-center gap-2">
-                    <input name={`bp_${m.id}`} defaultValue={pct(m.default_share_bp)} inputMode="decimal"
-                      className="min-h-11 w-24 rounded-card border border-border bg-surface px-3 text-right font-mono text-ink" />
-                    %
-                  </span>
-                </label>
-              ))}
+              <DefaultShares key={members?.map((m) => `${m.id}:${m.default_share_bp}`).join("|")} members={(members ?? []).map((m) => ({ id: m.id, name: m.display_name, bp: m.default_share_bp }))} />
             </ActionForm>
           </div>
 

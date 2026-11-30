@@ -11,7 +11,7 @@ import { saveIncome } from "@/server/actions/expenses";
 import { loadAccounts } from "@/server/accounts";
 import { getActiveSpace, listMySpaces, requireUser } from "@/server/spaces";
 
-export const metadata: Metadata = { title: "Ingresos" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getTx())("Ingresos") });
 
 export default async function IncomePage() {
   const x = await getTx();
