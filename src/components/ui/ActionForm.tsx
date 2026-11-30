@@ -2,7 +2,8 @@
 
 
 import { useTx } from "@/i18n/tx-client";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { DELETED } from "@/lib/deleted-event";
 import type { FormState } from "@/server/actions/auth";
 import { QrCode } from "./QrCode";
 
@@ -25,6 +26,13 @@ export function ActionForm({
 }) {
   const x = useTx();
   const [state, formAction, pending] = useActionState(action, {});
+  // El aviso de «guardado» se retira en cuanto se borra algo: ya podría estar hablando de lo borrado
+  const [dismissed, setDismissed] = useState<FormState | null>(null);
+  useEffect(() => {
+    const hide = () => setDismissed(state);
+    window.addEventListener(DELETED, hide);
+    return () => window.removeEventListener(DELETED, hide);
+  }, [state]);
   return (
     <form action={formAction} className={className ?? "flex flex-col gap-3"}>
       {children}
@@ -34,7 +42,7 @@ export function ActionForm({
           {state.error}
         </p>
       )}
-      {state.message && (
+      {state.message && dismissed !== state && (
         <p role="status" className="text-sm text-ink-2">
           {state.message}
         </p>
@@ -62,6 +70,3 @@ export function ActionForm({
     </form>
   );
 }
-
-export const inputClass =
-  "min-h-12 w-full rounded-card border border-border bg-surface px-4 text-base text-ink placeholder:text-ink-3";

@@ -5,6 +5,7 @@ import { startTransition, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSheetFocus } from "@/components/ui/useSheetFocus";
 import { useTx } from "@/i18n/tx-client";
+import { announceDelete } from "@/lib/deleted-event";
 
 /** Confirmación propia de la app para lo que borra más de lo que se ve (nada de window.confirm). */
 export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onClose, children }: {
@@ -23,7 +24,7 @@ export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onC
     startTransition(async () => {
       try {
         const r = await onConfirm();
-        if (r?.ok) { onClose(); return; }
+        if (r?.ok) { announceDelete(); onClose(); return; }
         setError(r?.error ?? x("No se ha podido completar.")); setBusy(false);
       } catch (err) {
         unstable_rethrow(err); // si la acción redirige, de eso se encarga el router

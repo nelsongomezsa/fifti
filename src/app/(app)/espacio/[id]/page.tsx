@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DefaultShares } from "@/components/spaces/DefaultShares";
 import { SpaceExit } from "@/components/spaces/SpaceExit";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { addVirtualMember, createClaimLink, createLink, kickMember, revokeLink, saveShares, setDailyBudget } from "@/server/actions/spaces";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation/spaces";
@@ -37,6 +38,8 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
     <section className="flex flex-col gap-6 pt-2">
       <h1 className="text-2xl font-bold">{space.name}</h1>
       <Link href={`/espacio/${id}/fondos`} className="min-h-11 rounded-card border border-border bg-surface px-4 py-3 text-sm">{x("Fondos y categorías ›")}</Link>
+      {/* El resto de ajustes del espacio vive en Ajustes: desde aquí se dice dónde */}
+      <Link href="/ajustes" className="min-h-11 rounded-card border border-border bg-surface px-4 py-3 text-sm">{x("Moneda y vaciar el espacio: en Ajustes ›")}</Link>
 
       <div className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">{x("Miembros")}</h2>

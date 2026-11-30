@@ -22,7 +22,7 @@ export default async function ForecastPage() {
   const spentFixed = o.funds.filter((f) => f.kind === "fixed").reduce((a2, f) => a2 + f.spent, 0);
   const fmt = (c: number) => formatMoney(c, active.currency, x.locale);
 
-  // Cobros fijos programados que aún faltan este mes (hoy incluido)
+  // Pagos fijos programados que aún faltan este mes (hoy incluido)
   const pending = (rec ?? [])
     .flatMap((r) => projectRecurring({ id: r.id, description: r.description, amountCents: r.amount_cents, frequency: r.frequency, day: r.day, day2: r.day2, nextRun: r.next_run }, month).map((date) => ({ date, label: r.description, cents: r.amount_cents })))
     .filter((c) => c.date >= today).sort((a, b2) => a.date.localeCompare(b2.date) || a.label.localeCompare(b2.label));
@@ -52,8 +52,8 @@ export default async function ForecastPage() {
       </ul>
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">{x("Cobros fijos que faltan este mes")}</h2>
-        {pending.length === 0 ? <p className="text-sm text-ink-3">{x("No hay cobros fijos programados para lo que queda de mes.")}</p> : (
+        <h2 className="text-lg font-semibold">{x("Pagos fijos que faltan este mes")}</h2>
+        {pending.length === 0 ? <p className="text-sm text-ink-3">{x("No hay pagos fijos programados para lo que queda de mes.")}</p> : (
           <>
             <ul className="flex flex-col gap-2">
               {pending.map((c, i) => (
@@ -66,9 +66,9 @@ export default async function ForecastPage() {
             <p className="flex justify-between px-1 text-sm text-ink-2"><span>{x("Total programado")}</span><span className="money font-mono text-ink">{fmt(pendingTotal)}</span></p>
           </>
         )}
-        <p className="text-xs text-ink-3">{x("La previsión usa lo que reserva tu plan para gastos fijos; esta lista son los cobros programados en el calendario.")}</p>
+        <p className="text-xs text-ink-3">{x("La previsión usa lo que reserva tu plan para gastos fijos; esta lista son los pagos programados en el calendario.")}</p>
       </div>
-      <Link href="/calendario?vista=proximos" className="inline-flex min-h-12 items-center justify-center rounded-full border border-border px-6 font-semibold">{x("Ver próximos cobros")}</Link>
+      <Link href="/calendario?vista=proximos" className="inline-flex min-h-12 items-center justify-center rounded-full border border-border px-6 font-semibold">{x("Ver próximos pagos")}</Link>
     </section>
   );
 }

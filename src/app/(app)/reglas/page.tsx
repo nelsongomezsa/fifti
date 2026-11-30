@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { getTx } from "@/i18n/tx";
 import { displayName } from "@/lib/system-names";
 import { createClient } from "@/lib/supabase/server";

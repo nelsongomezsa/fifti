@@ -1,6 +1,7 @@
 import { getTx } from "@/i18n/tx";
 import type { Metadata } from "next";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { addMonths, formatMoney, isMonthStart, monthStart, paymentConcept, whoPaysNext, zeroOutPayments } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";

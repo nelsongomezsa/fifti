@@ -8,7 +8,7 @@ import { SwipeHint } from "@/components/ui/SwipeHint";
 import { SwipeRow } from "@/components/ui/SwipeRow";
 import { canDeleteExpense } from "@/lib/permissions";
 import { incomeConfirms } from "@/server/income-goals";
-import { MovementFilters } from "@/components/movements/MovementFilters";
+import { ClearFiltersButton, MovementFilters } from "@/components/movements/MovementFilters";
 import { PendingExpenseRows } from "@/components/expense/optimistic";
 import { ArrowRightLeft, Users, Wallet } from "lucide-react";
 import { addMonths, formatMoney, isMonthStart, monthStart } from "@/lib/money";
@@ -43,6 +43,9 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
   if (sp.cuenta === "none") q = q.is("account_id", null);
   else if (sp.cuenta && uuid.test(sp.cuenta)) q = q.eq("account_id", sp.cuenta);
   if (sp.q && esc(sp.q)) q = q.ilike("description", `%${esc(sp.q)}%`);
+  // La confirmación al borrar un ingreso se encadena a su consulta: así no añade otra ronda al final
+  const incomesP = Promise.resolve(supabase.from("incomes").select("id, source, received_at, amount_cents, account_id, member_id").eq("space_id", active.id).gte("received_at", month).lt("received_at", next));
+  const incomeAskP = incomesP.then((r) => incomeConfirms(supabase, x, (r.data ?? []).map((i) => i.id)));
   // Todas las consultas son independientes: una sola ronda de red
   const [{ data: members }, { data: cats }, { data: fundColors }, { data: expenses }, { data: privates }, { data: mirrors }, accountList, { data: incomeRows }, { data: transferRows }, { data: contribRows }, { data: tagUse }] = await Promise.all([
     supabase.from("space_members").select("id, user_id, display_name, role").eq("space_id", active.id),
@@ -54,7 +57,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
       ? supabase.from("personal_mirror").select("id, label, amount_cents, spent_at").eq("enabled", true).gte("spent_at", month).lt("spent_at", next).order("spent_at", { ascending: false })
       : Promise.resolve({ data: [] as { id: string; label: string; amount_cents: number; spent_at: string }[] }),
     user.is_anonymous ? Promise.resolve([]) : loadAccounts(supabase, user.id),
-    supabase.from("incomes").select("id, source, received_at, amount_cents, account_id, member_id").eq("space_id", active.id).gte("received_at", month).lt("received_at", next),
+    incomesP,
     user.is_anonymous ? Promise.resolve({ data: [] as { id: string; user_id: string; transfer_date: string; amount_cents: number; note: string | null; from_account: string; to_account: string }[] }) : supabase.from("account_transfers").select("id, user_id, transfer_date, amount_cents, note, from_account, to_account").gte("transfer_date", month).lt("transfer_date", next),
     active.kind === "household" ? supabase.from("contributions").select("id, member_id, paid_cents, paid_at").eq("space_id", active.id).eq("month", month).gt("paid_cents", 0) : Promise.resolve({ data: [] as { id: string; member_id: string; paid_cents: number; paid_at: string | null }[] }),
     supabase.from("tags").select("id, name, expense_tags(expense_id)").eq("space_id", active.id).order("name").limit(200),
@@ -97,9 +100,10 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
     ...contribs.map((c) => ({ id: `c${c.id}`, kind: "contribution" as const, date: (c.paid_at ?? month) as string, cents: c.paid_cents, currency: cur, title:`${x("Aportación de")} ${memberName.get(c.member_id) ?? "—"}`, sub: x("Aportación al hogar") })),
     ...transfers.map((t) => ({ id: `t${t.id}`, kind: "transfer" as const, date: t.transfer_date as string, cents: t.amount_cents, currency: accById.get(t.from_account)?.currency ?? cur, title:`${accById.get(t.from_account)?.name ?? "—"} → ${accById.get(t.to_account)?.name ?? "—"}`, sub: [x("Traspaso"), t.note].filter(Boolean).join(" · "), href: `/cuentas/${t.from_account}`, deleteId: t.user_id === user.id ? t.id : undefined })),
   ];
-  const incomeAsk = await incomeConfirms(supabase, x, incomes.map((i) => i.id));
+  const incomeAsk = await incomeAskP;
   const dayKeys = [...new Set([...rows.map((e) => e.spent_at as string), ...others.map((o) => o.date)])].sort((a, b) => b.localeCompare(a));
   const total = rows.length + others.length;
+  const filtered = !!(sp.q || sp.cat || sp.fondo || sp.persona || sp.pago || sp.tag || sp.cuenta || tipo);
   const href = (patch: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/movimientos?${p.toString()}`;
@@ -128,8 +132,14 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
       </p>
 
       <PendingExpenseRows spaceId={active.id} month={month} />
-      {total === 0 ? (
+      {total === 0 && filtered ? (
         <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center">
+          <p className="font-semibold">{x("Ningún movimiento con esta búsqueda o estos filtros")}</p>
+          <ClearFiltersButton />
+        </div>
+      ) : total === 0 ? (
+        // data-no-stale: el service worker no guarda esta copia, para no enseñarla cuando ya haya movimientos
+        <div data-no-stale className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center">
           <p className="font-semibold">{x("Aún no hay movimientos")}</p>
           <p className="text-sm text-ink-2">{x("Aquí verás cada gasto, ingreso y traspaso del mes, agrupado por día. Apunta el primero en segundos.")}</p>
           <Link href="/nuevo" className="inline-flex min-h-12 items-center rounded-full bg-accent px-6 font-semibold text-on-accent">{x("Añadir el primero")}</Link>

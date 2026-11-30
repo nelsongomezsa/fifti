@@ -215,10 +215,10 @@ export default async function HomePage() {
         </div>
       )}
 
-      {/* 3 · Próximos cobros */}
+      {/* 3 · Próximos pagos */}
       {upcoming.length > 0 && (
         <div className={cardCls}>
-          <div className="flex items-center justify-between"><h2 className="font-semibold">{x("Próximos cobros")}</h2>{more("/calendario", x("Calendario"))}</div>
+          <div className="flex items-center justify-between"><h2 className="font-semibold">{x("Próximos pagos")}</h2>{more("/calendario", x("Calendario"))}</div>
           <ul className="mt-1 flex flex-col gap-2">
             {upcoming.map((c) => {
               const cat = catOf.get(c.id ?? "");
@@ -281,7 +281,7 @@ export default async function HomePage() {
       {/* 5 · Últimos movimientos */}
       <div className={cardCls}>
         <div className="flex items-center justify-between"><h2 className="font-semibold">{x("Últimos movimientos")}</h2>{more("/movimientos", x("Ver todos"))}</div>
-        {recent.length === 0 ? <p className="mt-1 text-sm text-ink-3">{o.income > 0 || o.spent > 0 ? x("Aún no hay movimientos.") : t("empty")}</p> : (
+        {recent.length === 0 ? <p data-no-stale className="mt-1 text-sm text-ink-3">{o.income > 0 || o.spent > 0 ? x("Aún no hay movimientos.") : t("empty")}</p> : (
           <ul className="mt-1 flex flex-col gap-2">
             {recent.map((m) => (
               <li key={m.key}>

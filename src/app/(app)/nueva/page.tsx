@@ -1,7 +1,8 @@
 import { getTx } from "@/i18n/tx";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { createSpace } from "@/server/actions/spaces";
 import { CurrencySelect } from "@/components/money/CurrencySelect";
 import { listMySpaces, requireUser } from "@/server/spaces";

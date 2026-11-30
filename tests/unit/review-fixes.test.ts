@@ -42,6 +42,27 @@ describe("arreglos de la revisión", () => {
     expect(missing).toEqual([]);
   });
 
+  it("ninguna pantalla de servidor importa una constante de un módulo de cliente (llegaría como función)", () => {
+    const files = walk("src").filter((p) => /\.tsx?$/.test(p));
+    const isClient = (f: string) => /^\s*["']use client["']/.test(fs.readFileSync(f, "utf8"));
+    const resolve = (from: string, spec: string) => {
+      const base = spec.startsWith("@/") ? path.join("src", spec.slice(2)) : spec.startsWith(".") ? path.join(path.dirname(from), spec) : null;
+      return base ? [`${base}.ts`, `${base}.tsx`].find((c) => fs.existsSync(c)) ?? null : null;
+    };
+    const wrong: string[] = [];
+    for (const f of files.filter((p) => !isClient(p))) {
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/^import \{([^}]+)\} from "([^"]+)";/gm)) {
+        const target = resolve(f, m[2]!);
+        if (!target || !isClient(target)) continue;
+        // Los componentes van en PascalCase; lo demás (cadenas, objetos) no cruza la frontera como valor
+        for (const name of m[1]!.split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type "))) {
+          if (!/^[A-Z][a-z]/.test(name)) wrong.push(`${f}: ${name} ← ${target}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it("ninguna etiqueta accesible queda fija en español", () => {
     const fixed = walk("src").filter((p) => p.endsWith(".tsx")).flatMap((f) =>
       [...fs.readFileSync(f, "utf8").matchAll(/aria-label=(?:"([^"]*)"|\{`([^`$]*)\$)/g)]

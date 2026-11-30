@@ -37,6 +37,14 @@ self.addEventListener("message", (event) => {
   if (event.data === "clear") event.waitUntil(caches.delete(PAGES));
 });
 
+// Guarda la copia de una pantalla, salvo que enseñe un estado vacío (marcado con data-no-stale): servida más tarde,
+// diría «Configura tu plan» o «no hay movimientos» antes de que lleguen los datos de verdad. En ese caso se tira la que hubiera.
+function keep(req, res) {
+  const copy = res.clone();
+  const body = res.clone().text();
+  return Promise.all([caches.open(PAGES), body]).then(([cache, text]) => (text.includes("data-no-stale") ? cache.delete(req) : cache.put(req, copy)));
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -62,25 +70,23 @@ self.addEventListener("fetch", (event) => {
     const cacheable = !NEVER_CACHE.some((p) => url.pathname.startsWith(p));
     // Pantallas de la barra: copia guardada al instante + revalidación por detrás; al llegar la nueva se avisa a la página para que se refresque
     if (cacheable && SHELL.includes(url.pathname)) {
+      let stored = Promise.resolve(); // la copia se guarda aparte: la respuesta no espera a leerse entera
       const update = fetch(req)
         .then((res) => {
-          if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(PAGES).then((c) => c.put(req, copy)); }
+          if (res.ok && !res.redirected) stored = keep(req, res);
           return res;
         });
-      event.respondWith(
-        caches.match(req).then((hit) => {
-          if (hit) {
-            event.waitUntil(update.then(async () => {
-              try { const c = event.resultingClientId && (await self.clients.get(event.resultingClientId)); if (c) c.postMessage({ type: "fifti-updated", path: url.pathname }); } catch { /* sin cliente */ }
-            }).catch(() => undefined));
-            return hit;
-          }
-          return update.catch(async () => (await caches.match("/offline")) || Response.error());
-        }),
-      );
+      const found = caches.match(req);
+      // El aviso de «hay versión nueva» solo si se enseñó una copia; en ambos casos se espera a que quede guardada
+      event.waitUntil(update.then(async () => {
+        await stored;
+        if (!(await found)) return;
+        try { const c = event.resultingClientId && (await self.clients.get(event.resultingClientId)); if (c) c.postMessage({ type: "fifti-updated", path: url.pathname }); } catch { /* sin cliente */ }
+      }).catch(() => undefined));
+      event.respondWith(found.then((hit) => hit || update.catch(async () => (await caches.match("/offline")) || Response.error())));
       return;
     }
-    // Resto del HTML: red primero; la caché solo como respaldo sin conexión.
+    // Resto del HTML: red primero; la caché solo como respaldo sin conexión (aquí la copia nunca se adelanta a la red).
     event.respondWith(
       fetch(req)
         .then((res) => {

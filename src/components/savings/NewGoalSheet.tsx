@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { useTx } from "@/i18n/tx-client";
 import { createGoal } from "@/server/actions/savings";
 
@@ -36,7 +37,8 @@ export function NewGoalSheet({ spaceId }: { spaceId: string }) {
                 <option value="simple">{x("Meta simple")}</option><option value="big_event">{x("Meta grande con pagos (boda, piso)")}</option><option value="challenge">{x("Reto de las 52 semanas")}</option>
               </select>
               <input name="name" required maxLength={60} placeholder={x("Viaje Lisboa")} aria-label={x("Nombre")} className={inputClass} />
-              <input name="target" inputMode="decimal" placeholder={x("Objetivo (1.500,00). No hace falta en el reto")} aria-label={x("Objetivo")} className={`${inputClass} font-mono`} />
+              <input name="target" inputMode="decimal" placeholder={x("Objetivo (1.500,00)")} aria-label={x("Objetivo")} className={`${inputClass} font-mono`} />
+              <p className="px-1 text-xs text-ink-3">{x("El reto de las 52 semanas no lo necesita.")}</p>
               <label className="flex flex-col gap-1 text-xs text-ink-3">{x("Fecha límite (opcional)")}<input type="date" name="deadline" className={inputClass} /></label>
             </ActionForm>
           </div>

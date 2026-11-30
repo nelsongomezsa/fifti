@@ -2,6 +2,10 @@
 
 Historial de Fifti por fechas. Formato libre, del más reciente al más antiguo.
 
+## 2026-11-30
+
+- **Revisión, cosas que confunden**: una búsqueda o filtros sin resultados lo dicen y ofrecen «Quitar filtros»; el service worker ya no guarda pantallas vacías (al abrir Plan se veía un momento «Configura tu plan» y «Fijos · 0» de una copia antigua); un gasto es un «pago» y «cobro» queda para ingresos; en Ajustes → espacio están «Miembros, porcentajes y enlaces» y borrar o salir, también en los archivados; los campos de las pantallas de servidor recuperan su estilo (Préstamos, Balance, Ajustes y otras); «Objetivo» ya no se corta, el ajuste de saldo no se repite y el aviso de «guardado» se retira al borrar. El contexto de «Nuevo gasto» se pide filtrado por tus espacios, así que ya no crece con los datos de todos.
+
 ## 2026-11-29
 
 - **Revisión, fallos**: «Empezar» abre «Cambiar reparto» en los grupos; al añadir o quitar a alguien el porcentaje por defecto se reparte a partes iguales (y se avisa si lo escrito no suma 100); el modo discreto tapa todas las cifras; las partes de grupo cuentan en Salidas y van en su día, y «Últimos movimientos» enseña lo mismo que Movimientos; «Nueva cuenta» se abre vacía; una regla, categoría, cuenta o miembro recién cambiado ya vale en «Nuevo gasto» sin recargar; Pagos registrados con método y fecha legibles y el signo «−» en toda la app; «Avisarme antes» es un interruptor de cada gasto fijo; «Terminar compra» dice la categoría que usa; al editar, «Guardar cambios»; un gasto nuevo empieza en el espacio que se ve; títulos de pestaña y etiquetas accesibles en inglés. Requiere la migración `20261129000035_shares_and_reminders.sql`.

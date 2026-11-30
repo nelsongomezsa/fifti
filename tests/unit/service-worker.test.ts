@@ -12,6 +12,7 @@ function harness(version: string, existingCaches: Record<string, Record<string, 
   const mkCache = (name: string) => ({
     put: async (r: Request | string, res: Response) => { (store.get(name) ?? store.set(name, new Map()).get(name)!).set(typeof r === "string" ? r : r.url, res); },
     match: async (r: Request | string) => store.get(name)?.get(typeof r === "string" ? r : r.url)?.clone(),
+    delete: async (r: Request | string) => store.get(name)?.delete(typeof r === "string" ? r : r.url) ?? false,
     addAll: async (urls: string[]) => { for (const u of urls) await mkCache(name).put("https://app.test" + u, await doFetch("https://app.test" + u)); },
   });
   const doFetch = async (input: Request | string, init?: { method?: string }) => {
@@ -130,6 +131,20 @@ describe("service worker: seguro tras un despliegue nuevo", () => {
     const h = harness("v1", { "fifti-pages-v1": { a: html("x") } });
     await h.run("message", { data: "clear" });
     expect(h.store.has("fifti-pages-v1")).toBe(false);
+  });
+
+  it("una pantalla con un estado vacío no se guarda: luego se vería «Configura tu plan» antes de los datos de verdad", async () => {
+    let page = '<section data-no-stale="true">Configura tu plan</section>';
+    const h = harness("v1", { "fifti-pages-v1": { "https://app.test/plan": html("copia con datos") } }, () => html(page));
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    await h.run("fetch", { request: h.req("/plan", "navigate") });
+    await settle();
+    expect(h.store.get("fifti-pages-v1")!.has("https://app.test/plan")).toBe(false); // y la copia vieja se tira
+    // con datos vuelve a guardarse
+    page = "<section>Tus partidas</section>";
+    await h.run("fetch", { request: h.req("/plan", "navigate") });
+    await settle();
+    expect(await h.store.get("fifti-pages-v1")!.get("https://app.test/plan")!.clone().text()).toBe(page);
   });
 
   it("cada versión produce un script distinto (el navegador lo detecta como actualización)", () => {

@@ -5,7 +5,8 @@ import { getTx } from "@/i18n/tx";
 import { displayName } from "@/lib/system-names";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { rotationPayer } from "@/lib/calendar";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ScrollToHash } from "@/components/ui/ScrollToHash";
@@ -101,7 +102,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <section className="flex flex-col gap-6 pt-2">
       <ScrollToHash />
       <h1 className="text-2xl font-bold">{x("Plan")}</h1>
-      <nav aria-label={x("Vista")} className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
+      {/* Con «Fijos · 0» esta copia no se guarda para más tarde (ver el service worker) */}
+      <nav data-no-stale={myRecurring.length === 0 || undefined} aria-label={x("Vista")}className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
         {([["presupuesto", x("Presupuesto")], ["fijos", `${x("Fijos")} · ${myRecurring.length}`], ["ahorro", `${x("Ahorro")} · ${(goals ?? []).length}`]] as const).map(([v, l]) => (
           <Link prefetch key={v} href={`/plan?vista=${v}&mes=${month}`} aria-current={tab === v ? "page" : undefined} className={`flex min-h-11 items-center whitespace-nowrap rounded-full border px-4 text-sm font-medium ${tab === v ? "border-accent bg-surface-2 text-ink" : "border-border text-ink-2"}`}>{l}</Link>
         ))}

@@ -9,6 +9,15 @@ import { deleteItem } from "@/server/actions/delete";
 type Opt = { id: string; name: string };
 type Values = { tipo: string; cat: string; fondo: string; persona: string; pago: string; cuenta: string; tag: string };
 
+const CLEAR = "fifti:clear-filters";
+const EMPTY: Values = { tipo: "", cat: "", fondo: "", persona: "", pago: "", cuenta: "", tag: "" };
+
+/** «Quitar filtros» del estado sin resultados: vacía el buscador y los filtros, que son quienes mandan en la URL. */
+export function ClearFiltersButton() {
+  const x = useTx();
+  return <button type="button" onClick={() => window.dispatchEvent(new Event(CLEAR))} className="inline-flex min-h-12 items-center rounded-full border border-border px-6 font-semibold">{x("Quitar filtros")}</button>;
+}
+
 /**
  * Buscador siempre visible y un botón «Filtros» que abre una hoja con todos los demás; los filtros activos se ven como chips
  * que se quitan con un toque. Todo se refleja en la URL (la búsqueda con una pequeña espera mientras se escribe).
@@ -27,6 +36,11 @@ export function MovementFilters({ month, q: q0, cat: cat0, fondo: fondo0, person
   // La ruta de la lista, fijada al montar: al abrir un gasto en la hoja, la lista sigue montada y la ruta es la del detalle
   const [listPath] = useState(path);
   const applied = useRef(JSON.stringify([month, q, v]));
+  useEffect(() => {
+    const clear = () => { setQ(""); setV(EMPTY); };
+    window.addEventListener(CLEAR, clear);
+    return () => window.removeEventListener(CLEAR, clear);
+  }, []);
 
   // Solo se toca la URL cuando cambian los filtros, no cuando cambia la ruta
   useEffect(() => {

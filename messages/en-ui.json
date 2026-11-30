@@ -1447,5 +1447,20 @@
   "Nuevo espacio": "New space",
   "Recuperar contraseña": "Recover password",
   "Nueva contraseña": "New password",
-  "Unirse": "Join"
+  "Unirse": "Join",
+  "Objetivo (1.500,00)": "Target (1,500.00)",
+  "El reto de las 52 semanas no lo necesita.": "The 52-week challenge doesn't need it.",
+  "Ningún movimiento con esta búsqueda o estos filtros": "No transactions match this search or these filters",
+  "Quitar filtros": "Clear filters",
+  "Día del pago": "Payment day",
+  "Próximos pagos": "Upcoming payments",
+  "Pagos fijos que faltan este mes": "Fixed payments left this month",
+  "No hay pagos fijos programados para lo que queda de mes.": "No fixed payments scheduled for the rest of the month.",
+  "La previsión usa lo que reserva tu plan para gastos fijos; esta lista son los pagos programados en el calendario.": "The forecast uses what your plan sets aside for fixed expenses; this list is the payments scheduled in the calendar.",
+  "Ver próximos pagos": "See upcoming payments",
+  "Vaciar quita lo apuntado y el espacio sigue. Borrar lo elimina del todo.": "Emptying removes what's logged and the space stays. Deleting removes it for good.",
+  "Salir te quita del espacio; lo apuntado se queda para los demás.": "Leaving removes you from the space; what's logged stays for everyone else.",
+  "Miembros, porcentajes y enlaces": "Members, shares and links",
+  "Ver el resumen": "See the summary",
+  "Moneda y vaciar el espacio: en Ajustes ›": "Currency and emptying the space: in Settings ›"
 }

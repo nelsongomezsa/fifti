@@ -36,7 +36,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
     ...(inc ?? []).map((i) => ({ lineId: `i${i.id}`, date: i.received_at as string, label: i.source, cents: i.account_cents ?? i.amount_cents })),
     ...(trIn ?? []).map((t) => ({ lineId: `ti${t.id}`, date: t.transfer_date as string, label: `${x("Traspaso desde")} ${nameOf(t.from_account)}${t.note ? ` · ${t.note}` : ""}`, cents: t.to_amount_cents ?? t.amount_cents, id: t.id as string, kind: t.user_id === user.id ? "transfer" as const : undefined })),
     ...(trOut ?? []).map((t) => ({ lineId: `to${t.id}`, date: t.transfer_date as string, label: `${x("Traspaso a")} ${nameOf(t.to_account)}${t.note ? ` · ${t.note}` : ""}`, cents: -t.amount_cents, id: t.id as string, kind: t.user_id === user.id ? "transfer" as const : undefined })),
-    ...(adj ?? []).map((j) => ({ lineId: `a${j.id}`, date: j.adjust_date as string, label: `${x("Ajuste de saldo")}${j.note ? ` · ${j.note}` : ""}`, cents: j.amount_cents, id: j.id as string, kind: acc.mine ? "adjustment" as const : undefined })),
+    ...(adj ?? []).map((j) => ({ lineId: `a${j.id}`, date: j.adjust_date as string, label: `${x("Ajuste de saldo")}${j.note && !["Ajuste de saldo", "Balance adjustment", x("Ajuste de saldo")].includes(j.note) ? ` · ${j.note}` : ""}`, cents: j.amount_cents, id: j.id as string, kind: acc.mine ? "adjustment" as const : undefined })),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 80);
   const demo = user.app_metadata?.demo === true;
   const fmt = (c: number) => formatMoney(c, acc.currency, x.locale);

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useTx } from "@/i18n/tx-client";
 import { CHANGES_SHEET_CONTEXT, DELETED_LABEL, type DeleteKind } from "@/lib/delete-kinds";
+import { announceDelete } from "@/lib/deleted-event";
 import { sheetContextChanged } from "@/lib/sheet-context";
 import { clampOffset, fromEdge, release, REVEAL, swipeAxis } from "@/lib/swipe";
 import { deleteItem } from "@/server/actions/delete";
@@ -96,6 +97,7 @@ export function SwipeRow({ id, name, kind, confirm, dialog, secondary, children 
   const remove = () => {
     close(); setError(null);
     if (dialog || confirm) { setAsking(true); return; }
+    announceDelete();
     setState("removed"); pending.current = true;
     timer.current = setTimeout(() => void commitRef.current(), UNDO_MS);
   };

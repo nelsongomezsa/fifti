@@ -2,10 +2,12 @@ import { getTx } from "@/i18n/tx";
 import { displayName } from "@/lib/system-names";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ActionForm, inputClass } from "@/components/ui/ActionForm";
+import { ActionForm } from "@/components/ui/ActionForm";
+import { inputClass } from "@/components/ui/input-class";
 import { PartnerInvite } from "@/components/home/PartnerInvite";
 import { ClearSpace } from "@/components/settings/ClearSpace";
 import { RowLink, RowSheet, SettingsGroup } from "@/components/settings/Rows";
+import { SpaceExit } from "@/components/spaces/SpaceExit";
 import { loadLoans, loanTotals } from "@/server/loans";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
@@ -40,7 +42,7 @@ export default async function SettingsPage() {
   const [{ data: pFunds }, { data: prefs }, { data: archived }, { data: prefRow }, { data: aiRow }, { data: favs }, { data: members }, { data: owned }, { data: invites }, loanRows] = await Promise.all([
     personalId ? supabase.from("funds").select("id, name, system_key").eq("space_id", personalId).order("position") : Promise.resolve({ data: [] as { id: string; name: string; system_key: string | null }[] }),
     supabase.from("mirror_prefs").select("space_id, enabled, fund_id"),
-    supabase.from("spaces").select("id, name").eq("kind", "group").not("archived_at", "is", null).order("archived_at", { ascending: false }),
+    supabase.from("spaces").select("id, name, kind").not("archived_at", "is", null).order("archived_at", { ascending: false }),
     user.is_anonymous ? Promise.resolve({ data: null }) : supabase.from("notification_prefs").select("*").maybeSingle(),
     user.is_anonymous ? Promise.resolve({ data: null }) : supabase.from("profiles").select("ai_phrases").maybeSingle(),
     supabase.from("favorites").select("id, label, amount_cents, space_id").order("label"),
@@ -54,6 +56,18 @@ export default async function SettingsPage() {
   const createdByMe = new Set((owned ?? []).map((o) => o.id));
   const peopleOf = (id: string) => (members ?? []).filter((m) => m.space_id === id).length;
   const isOwner = (id: string) => (members ?? []).some((m) => m.space_id === id && m.user_id === user.id && m.role === "owner");
+  const isMember = (id: string) => (members ?? []).some((m) => m.space_id === id && m.user_id === user.id);
+  // Borrar lo hace quien creó el espacio; los demás pueden salir. La misma pareja de frases explica la diferencia con vaciar
+  const spaceExit = (id: string, spaceName: string) => {
+    const owner = createdByMe.has(id) && isOwner(id);
+    if (demo || user.is_anonymous || !isMember(id)) return null;
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-ink-2">{owner ? x("Vaciar quita lo apuntado y el espacio sigue. Borrar lo elimina del todo.") : x("Salir te quita del espacio; lo apuntado se queda para los demás.")}</p>
+        <SpaceExit spaceId={id} name={spaceName} owner={owner} />
+      </div>
+    );
+  };
   const homeCurrency = spaces.find((s) => s.kind === "personal")?.currency ?? "EUR";
   const loans = loanRows ? await loanTotals(loanRows, homeCurrency) : null;
   const personalSpace = spaces.find((s) => s.kind === "personal");
@@ -110,15 +124,21 @@ export default async function SettingsPage() {
           const label = s.kind === "personal" ? x("Personal") : s.name;
           return (
             <RowSheet key={s.id} label={label} value={s.kind === "household" && people <= 1 && pendingInvite.has(s.id) ? x("Invitación pendiente") : s.kind === "personal" || people <= 1 ? x("Solo tú") : `${people} ${x("personas")}`} title={label}>
-              <Link href={s.kind === "personal" ? "/plan" : `/espacio/${s.id}`} className="flex min-h-12 items-center justify-between rounded-card border border-border bg-surface px-4">{x("Abrir")} {label}<span aria-hidden className="text-ink-3">›</span></Link>
+              <Link href={s.kind === "personal" ? "/plan" : `/espacio/${s.id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-border bg-surface px-4">{s.kind === "personal" ? `${x("Abrir")} ${label}` : x("Miembros, porcentajes y enlaces")}<span aria-hidden className="text-ink-3">›</span></Link>
               {s.kind === "household" && people <= 1 && <PartnerInvite spaceId={s.id} dismissible={false} pending={pendingInvite.has(s.id)} />}
               {s.id === personalSpace?.id && s.currency === "EUR" && suggested !== "EUR" && <p className="text-sm text-ink-2">{x("Por la región de tu navegador, quizá prefieras")} {currencyLabel(suggested, x.locale)}.</p>}
               {!user.is_anonymous && <ChangeCurrency spaceId={s.id} current={s.currency} canChange={demo || isOwner(s.id)} demo={demo} />}
               <ClearSpace spaceId={s.id} name={label} canClear={demo || createdByMe.has(s.id)} shared={s.kind !== "personal" && people > 1} demo={demo} />
+              {s.kind !== "personal" && spaceExit(s.id, label)}
             </RowSheet>
           );
         })}
-        {(archived ?? []).map((a) => <RowLink key={a.id} href={`/espacio/${a.id}/cerrar`} label={a.name} value={x("Archivado")} />)}
+        {(archived ?? []).map((a) => (
+          <RowSheet key={a.id} label={a.name} value={x("Archivado")} title={a.name}>
+            <Link href={`/espacio/${a.id}/cerrar`} className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-border bg-surface px-4">{x("Ver el resumen")}<span aria-hidden className="text-ink-3">›</span></Link>
+            {spaceExit(a.id, a.name)}
+          </RowSheet>
+        ))}
         {!user.is_anonymous && <RowLink href="/nueva" label={x("Crear o unirse a un espacio")} />}
         {!user.is_anonymous && spaces.some((s) => s.kind !== "personal") && (
           <RowSheet label={x("Tu parte de los espacios en tu plan")}>

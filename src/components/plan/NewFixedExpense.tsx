@@ -19,7 +19,7 @@ const FREQS: { id: NewFrequency; label: string; every: string }[] = [
 const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 const FIELD = "min-h-12 w-full rounded-card border border-border bg-surface px-4 text-base text-ink placeholder:text-ink-3";
 
-/** Nuevo gasto fijo: importe grande, concepto con categoría sugerida, frecuencia, día de cobro tocando un número y próximo cobro calculado. */
+/** Nuevo gasto fijo: importe grande, concepto con categoría sugerida, frecuencia, día de pago tocando un número y próximo pago calculado. */
 export function NewFixedExpense({ spaceId, currency, categories, rules, notify, initial, accounts = [] }: { currency: string; accounts?:{ id: string; name: string; isDefault: boolean }[]; spaceId: string; categories: { id: string; name: string }[]; rules: CategoryRule[]; notify: { on: boolean; days: number }; initial?: { id: string; description: string; cents: number; freq: NewFrequency; day: number; day2?: number; category: string; remindDays?: number | null } }) {
   const x = useTx();
   const router = useRouter();
@@ -125,7 +125,7 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
       </div>
 
       <div className="flex flex-col gap-2">
-        <p className="t-label">{byWeekday(freq) ? x("Día de la semana") : x("Día del cobro")}</p>
+        <p className="t-label">{byWeekday(freq) ? x("Día de la semana") : x("Día del pago")}</p>
         {freq === "yearly" && (
           <select value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label={x("Mes")} className={FIELD}>
             {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Date(Date.UTC(2026, i, 1)).toLocaleDateString(x.locale, { month: "long", timeZone: "UTC" })}</option>)}
@@ -150,7 +150,7 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
             {WEEKDAYS.map((w, i) => <button key={w} type="button" aria-pressed={day === i + 1} onClick={() => setDay(i + 1)} className={`min-h-11 rounded-card border font-mono text-sm ${day === i + 1 ? "border-accent bg-accent text-on-accent" : "border-border text-ink-2"}`}>{x(w)}</button>)}
           </div>
         ) : (
-          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label={x("Día del cobro")}>
+          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label={x("Día del pago")}>
             {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <button key={d} type="button" aria-pressed={day === d} onClick={() => setDay(d)} className={`min-h-11 rounded-card border font-mono text-sm ${day === d ? "border-accent bg-accent text-on-accent" : "border-border text-ink-2"}`}>{d}</button>)}
           </div>
         )}
