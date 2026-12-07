@@ -60,7 +60,7 @@
     "fake-indexeddb": "^6.2.8",
     "opentype.js": "^2.0.0",
     "postcss": "^8.5.33",
-    "puppeteer-core": "^25.18.1",
+    "puppeteer-core": "^26.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.1"
