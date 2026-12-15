@@ -8,12 +8,10 @@ import { getTx } from "@/i18n/tx";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { CurrencySelect } from "@/components/money/CurrencySelect";
-import { DetailDelete } from "@/components/ui/DetailDelete";
+import { LoanCard } from "@/components/loans/LoanCard";
 import { SwipeHint } from "@/components/ui/SwipeHint";
-import { SwipeRow } from "@/components/ui/SwipeRow";
-import { LOAN_DELETE } from "@/lib/delete-kinds";
-import { deleteItem } from "@/server/actions/delete";
-import { createLoan, repayLoan, settleLoan } from "@/server/actions/loans";
+import { createLoan } from "@/server/actions/loans";
+import { loadAccounts } from "@/server/accounts";
 import { loadLoans, loanTotals } from "@/server/loans";
 import { listMySpaces, requireUser } from "@/server/spaces";
 
@@ -25,63 +23,20 @@ export default async function LoansPage() {
   const back = <Link href="/ajustes" className="min-h-11 self-start text-sm text-ink-2">{x("‹ Ajustes")}</Link>;
   if (user.is_anonymous) return <section className="flex flex-col gap-4 pt-2">{back}<p className="text-ink-2">{x("Necesitas una cuenta.")}</p></section>;
   const supabase = await createClient();
-  const [rows, { data: mem }] = await Promise.all([
+  const [rows, { data: mem }, allAccounts] = await Promise.all([
     loadLoans(supabase, user.id),
     supabase.from("space_members").select("user_id, display_name").not("user_id", "is", null).neq("user_id", user.id),
+    loadAccounts(supabase, user.id),
   ]);
   const people = [...new Map((mem ?? []).map((m) => [m.user_id as string, m.display_name])).entries()];
+  const accounts = allAccounts.filter((a) => a.mine || a.kind === "shared").map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
   // Cada préstamo va en su moneda; los totales, en la de tu espacio Personal con el cambio de hoy
   const home = (await listMySpaces()).find((s) => s.kind === "personal")?.currency ?? "EUR";
   const t = await loanTotals(rows, home);
-  const fmt = (c: number, currency = home) => formatMoney(c, currency, x.locale);
+  const fmt = (c: number) => formatMoney(c, home, x.locale);
   const today = new Date().toISOString().slice(0, 10);
   const open = rows.filter((r) => r.remainingCents > 0), closed = rows.filter((r) => r.remainingCents === 0);
-
-  const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", timeZone: "UTC" });
-  const item = (r: (typeof rows)[number]) => (
-    <li key={r.id}>
-     <SwipeRow id={r.id} name={r.personName} kind={r.mine ? "loan" : undefined}
-       confirm={r.repayments.length > 0 ? { title: x("¿Borrar este préstamo?"), description: x(LOAN_DELETE) } : undefined}
-       secondary={r.mine && r.remainingCents > 0 ? { label: x("Pagado"), run: settleLoan.bind(null, { loanId: r.id }) } : undefined}>
-     <div className="rounded-card border border-border bg-surface p-3">
-      <details>
-        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-          <span className="min-w-0"><span className="block truncate font-medium">{r.direction === "lent" ? x("Le dejé a") : x("Me dejó")} {r.personName}</span>
-            <span className="text-xs text-ink-3">{new Date(`${r.loanDate}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", timeZone: "UTC" })}
-              {r.remindOn && r.remainingCents > 0 && r.remindOn <= today && <span className="ml-2 text-warn">{x("Toca recordarlo")}</span>}
-              {!r.mine && <span className="ml-2">{x("Compartido contigo")}</span>}</span></span>
-          <span className="money shrink-0 font-mono">{r.remainingCents > 0 ? fmt(r.remainingCents, r.currency) : x("Devuelto")}</span>
-        </summary>
-        <div className="mt-2 flex flex-col gap-3 text-sm">
-          <p className="text-ink-2">{x("Total prestado")}: <span className="money font-mono">{fmt(r.amountCents, r.currency)}</span>{r.note ? ` · ${r.note}` : ""}</p>
-          {r.mine && r.remainingCents > 0 && (
-            <ActionForm action={repayLoan} optimistic submit={x("Apuntar devolución")} tone="plain" className="flex flex-col gap-2">
-              <input type="hidden" name="loanId" value={r.id} />
-              <input name="amount" inputMode="decimal" defaultValue={(r.remainingCents / 100).toFixed(2).replace(".", ",")} aria-label={x("Importe devuelto")} className={`${inputClass} font-mono`} />
-              <p className="text-xs text-ink-3">{x("Pon menos para una devolución parcial.")}</p>
-            </ActionForm>
-          )}
-          {r.repayments.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <h3 className="text-ink-3">{x("Devoluciones")}</h3>
-              <ul className="flex flex-col gap-2">
-                {r.repayments.map((p) => (
-                  <li key={p.id}>
-                    <SwipeRow id={p.id} name={`${x("Devolución")} ${day(p.paidOn)}`} kind={r.mine ? "repayment" : undefined}>
-                      <div className="flex min-h-11 items-center justify-between rounded-card border border-border bg-surface-2 px-3"><span>{day(p.paidOn)}</span><span className="money font-mono">{fmt(p.cents, r.currency)}</span></div>
-                    </SwipeRow>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {r.mine && <DetailDelete label={x("Borrar préstamo")} title={x("¿Borrar este préstamo?")} description={x(LOAN_DELETE)} action={deleteItem.bind(null, { kind: "loan", id: r.id })} />}
-        </div>
-      </details>
-     </div>
-     </SwipeRow>
-    </li>
-  );
+  const item = (r: (typeof rows)[number]) => <LoanCard key={r.id} loan={r} today={today} accounts={accounts} />;
 
   return (
     <section className="flex flex-col gap-4 pt-2">
