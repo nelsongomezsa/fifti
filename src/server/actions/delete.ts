@@ -29,7 +29,9 @@ async function remove(input: unknown): Promise<DeleteResult> {
   if (!(await allow(RULES.deletes, data.user.id))) return { ok: false, error: x("Demasiados intentos. Espera un rato.") };
   const { error } = p.data.kind === "income_rule"
     ? await supabase.rpc("delete_income_rule", { p_id: p.data.id })
-    : await supabase.rpc("delete_item", { p_kind: p.data.kind, p_id: p.data.id });
+    : p.data.kind === "planned"
+      ? await supabase.rpc("delete_planned", { p_id: p.data.id })
+      : await supabase.rpc("delete_item", { p_kind: p.data.kind, p_id: p.data.id });
   if (error) return { ok: false, error: x(rpcMessage(error)) };
   await markSheetStale();
   return { ok: true };

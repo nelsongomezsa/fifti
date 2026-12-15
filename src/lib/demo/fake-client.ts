@@ -18,6 +18,7 @@ const FK: Record<string, Record<string, string>> = {
   monthly_plans: { space_id: "spaces" }, plan_incomes: { plan_id: "monthly_plans", member_id: "space_members" }, plan_allocations: { plan_id: "monthly_plans", fund_id: "funds" },
   incomes: { space_id: "spaces", member_id: "space_members" },
   income_rules: { space_id: "spaces", member_id: "space_members", account_id: "accounts" }, income_skips: { rule_id: "income_rules" }, recurring_expenses: { space_id: "spaces", category_id: "categories", fund_id: "funds" },
+  planned_charges: { space_id: "spaces", recurring_id: "recurring_expenses", category_id: "categories", expense_id: "expenses" },
   savings_goals: { space_id: "spaces" }, goal_contributions: { goal_id: "savings_goals", member_id: "space_members" }, goal_milestones: { goal_id: "savings_goals" }, saving_rules: { goal_id: "savings_goals" },
   shopping_lists: { space_id: "spaces" }, shopping_items: { list_id: "shopping_lists", space_id: "spaces" }, settlements: { space_id: "spaces" },
   personal_mirror: { fund_id: "funds" }, favorites: { space_id: "spaces", category_id: "categories" }, category_rules: { space_id: "spaces", category_id: "categories" },

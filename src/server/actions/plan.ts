@@ -11,7 +11,8 @@ import { parsePercentToBp, uuidSchema } from "@/lib/validation/spaces";
 import { RULES } from "@/lib/security/rate-limit";
 import { allow } from "@/lib/security/user-limit";
 import { rpcMessage } from "@/server/rpc-error";
-import { warmContribution } from "@/server/currency-warm";
+import { warmContribution, warmMovement } from "@/server/currency-warm";
+import { nextAfterPast, pastThisMonth } from "@/lib/charges";
 import { TWO_DAYS, twoDays } from "@/lib/two-days";
 import type { FormState } from "./auth";
 
@@ -89,6 +90,10 @@ const recurringSchema = z
     paidFrom: z.enum(["member", "pot"]), detected: z.boolean().default(false), rotation: z.array(z.uuid()).max(8).default([]), accountId: z.uuid().nullable().optional(),
     /** Aviso propio de este gasto: 0 = sin aviso; 1, 3 o 7 días antes. Sin mandarlo, no cambia */
     remindDays: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]).optional(),
+    /** «Marcarlo pagado solo el día que toca»; sin mandarlo, los nuevos esperan y los editados no cambian */
+    autoPay: z.boolean().optional(),
+    /** Qué hacer con los días de este mes que ya han pasado, al crearlo */
+    past: z.enum(["pending", "paid"]).optional(),
   })
   .strict()
   .refine((v) => v.frequency !== "semimonthly" || (v.day2 !== undefined && v.day <= 27 && v.day2 > v.day), { message: TWO_DAYS });
@@ -105,14 +110,30 @@ export async function saveRecurring(_prev: FormState, fd: FormData): Promise<For
     rotation: field(fd, "turns") === "1"
       ? [...fd.entries()].filter(([k, v]) => k.startsWith("turn_") && typeof v === "string" && /^[1-8]$/.test(v)).sort((a, b) => Number(a[1]) - Number(b[1])).map(([k]) => k.slice(5))
       : [],
+    autoPay: fd.has("autoPay") ? field(fd, "autoPay") === "1" : undefined,
+    past: fd.get("past") || undefined,
   });
   if (!parsed.success) return { error: x(parsed.error.issues[0]?.message ?? "Datos no válidos") };
   const { supabase, user } = await ctx();
   if (!user) return { error: x("Sesión caducada.") };
   if (!(await allow(RULES.planWrites, user.id))) return { error: x("Demasiados intentos. Espera un rato.") };
   const v = parsed.data;
+  // Los días pasados los calcula el servidor: el cliente solo dice si cuentan
+  let past: { status: "pending" | "paid"; dates: string[] } | null = null;
+  let nextRun = v.nextRun;
+  if (!v.id && v.past) {
+    const today = new Date().toISOString().slice(0, 10);
+    // Si es anual, el mes es el del próximo cobro
+    const dates = pastThisMonth(v.frequency, v.day, today, v.day2, Number(v.nextRun.slice(5, 7)));
+    if (dates.length > 0) {
+      past = { status: v.past, dates };
+      nextRun = nextAfterPast(v.frequency, dates.at(-1)!, v.nextRun);
+      if (v.past === "paid") await warmMovement(supabase, { spaceId: v.spaceId, userId: user.id, day: dates[0]!, accountId: v.accountId });
+    }
+  }
   const { data: recId, error } = await supabase.rpc("save_recurring", {
-    p: { id: v.id ?? null, space_id: v.spaceId, description: v.description, amount_cents: v.amountCents, frequency: v.frequency, day: v.day, day2: v.day2 ?? null, next_run: v.nextRun, category_id: v.categoryId, paid_from: v.paidFrom, detected: v.detected, rotation: v.rotation },
+    p: { id: v.id ?? null, space_id: v.spaceId, description: v.description, amount_cents: v.amountCents, frequency: v.frequency, day: v.day, day2: v.day2 ?? null, next_run: nextRun, category_id: v.categoryId, paid_from: v.paidFrom, detected: v.detected, rotation: v.rotation,
+      auto_pay: v.autoPay ?? (v.id ? null : false), ...(past ? { past, ...(v.accountId !== undefined ? { account_id: v.accountId } : {}) } : {}) },
   });
   if (error) return { error: x(rpcMessage(error)) };
   if (v.accountId !== undefined) {

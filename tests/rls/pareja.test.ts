@@ -108,6 +108,7 @@ describe.skipIf(!rlsConfigured)("RLS fase 5: compra, préstamos y turnos", () =>
         const p = await admin().from("expense_payers").select("member_id").eq("expense_id", data![0]!.id);
         paid.push(p.data![0]!.member_id);
         await admin().from("expenses").update({ recurring_id: null }).eq("id", data![0]!.id); // para distinguir el siguiente
+        await admin().from("planned_charges").delete().eq("recurring_id", rec); // se vuelve a usar el mismo día: hace de mes nuevo
       }
       expect(paid).toEqual([anaM, leoM, anaM]);
     });

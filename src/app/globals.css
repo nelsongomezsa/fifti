@@ -19,6 +19,8 @@
   --over: #ff6b6b;
   /* aviso del 80 %: ámbar, distinto de la mandarina de los planes espontáneos */
   --warn: #f5c542;
+  /* cargo ya pagado en el calendario */
+  --paid: #4ade80;
   --over-text: #ff8a8a;
   --on-accent: #15181d;
 
@@ -46,6 +48,7 @@
   /* en claro, relleno más oscuro para llegar a 3:1 sobre la pista de barra */
   --warn: #a87400;
   --over: #d93636;
+  --paid: #15803d;
   /* acentos más oscuros en claro: ≥ 4,5:1 con texto blanco y ≥ 3:1 sobre blanco */
   --lime: #4a7c0a; --lilac: #7c5cdb; --tangerine: #b45309; --on-accent: #ffffff;
   --elev-1: 0 1px 2px rgb(11 13 16 / 0.06), 0 10px 22px -14px rgb(11 13 16 / 0.22);
@@ -58,7 +61,7 @@
   :root:not([data-theme="dark"]) {
     --bg: #f6f7f2; --surface: #ffffff; --surface-2: #eef0e8; --border: #dfe2d8; --track: #e3e6dc;
     --text: #0b0d10; --text-2: #2b3038; --text-3: #5b6470; --over-text: #b42323; --logo-dot: #3d7a12;
-    --warn: #a87400; --over: #d93636;
+    --warn: #a87400; --over: #d93636; --paid: #15803d;
     --lime: #4a7c0a; --lilac: #7c5cdb; --tangerine: #b45309; --on-accent: #ffffff;
     --elev-1: 0 1px 2px rgb(11 13 16 / 0.06), 0 10px 22px -14px rgb(11 13 16 / 0.22);
     --elev-2: 0 2px 4px rgb(11 13 16 / 0.08), 0 20px 40px -18px rgb(11 13 16 / 0.28);
@@ -90,6 +93,7 @@
   --color-info: var(--info);
   --color-over: var(--over);
   --color-warn: var(--warn);
+  --color-paid: var(--paid);
   --color-over-text: var(--over-text);
   --font-sans: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;

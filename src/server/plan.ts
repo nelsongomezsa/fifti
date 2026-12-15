@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMonths, monthStart, plannedFor, sumByFund } from "@/lib/money";
 import { monthIncome, pendingPaydays } from "@/lib/paydays";
 import { sumIn } from "@/server/fx";
+import { loadMonthCharges, pendingByFund } from "@/server/charges";
 import { loadIncomeRules } from "@/server/income-rules";
 
 export type PlanData = {
@@ -22,6 +23,8 @@ export type PlanData = {
   copiedFrom: string | null;
   /** Hay un plan de un mes anterior: sin él, y solo entonces, se enseña «Configura tu plan» */
   hasPrevious: boolean;
+  /** Cargos «Pendiente» del mes en curso (fijos y previstos): no son gasto todavía, pero restan en la previsión */
+  pending: { byFund: Record<string, number>; fixed: number; other: number; total: number };
   /** Ingreso del mes con el que se reparte y se prevé: incluye los cobros repetidos que aún faltan */
   income: number;
   /** Cobros del mes de los ingresos que se repiten (hechos y por llegar), en la moneda en que se cobran si es una sola */
@@ -51,6 +54,7 @@ async function previousPlan(supabase: SupabaseClient, spaceId: string, month: st
  */
 export async function loadPlan(supabase: SupabaseClient, spaceId: string, month: string, extraByFund: Record<string, number> = {}, opts: { uncategorizedToDaily?: boolean } = {}): Promise<PlanData> {
   const next = addMonths(month, 1);
+  const chargesP = month === monthStart(new Date()) ? loadMonthCharges(supabase, spaceId, month, new Date().toISOString().slice(0, 10)) : Promise.resolve([]);
   const [{ data: planData }, { data: members }, { data: funds }, { data: cats }, { data: incomes }, { data: expenses }] = await Promise.all([
     supabase.from("monthly_plans").select(PLAN_COLUMNS).eq("space_id", spaceId).eq("month", month).maybeSingle(),
     supabase.from("space_members").select("id, user_id, display_name, role").eq("space_id", spaceId).order("joined_at"),
@@ -84,6 +88,10 @@ export async function loadPlan(supabase: SupabaseClient, spaceId: string, month:
   if (daily && (sums.get(null) ?? 0) > 0) { spentByFund[daily.id] = (spentByFund[daily.id] ?? 0) + sums.get(null)!; sums.delete(null); }
   for (const [k, v] of Object.entries(extraByFund)) { spentByFund[k] = (spentByFund[k] ?? 0) + v; totalSpent += v; }
 
+  const waiting = pendingByFund(await chargesP, catToFund);
+  if (daily && waiting.other > 0) { waiting.byFund[daily.id] = (waiting.byFund[daily.id] ?? 0) + waiting.other; waiting.other = 0; }
+  const pendingCharges = { ...waiting, total: Object.values(waiting.byFund).reduce((a, b) => a + b, waiting.fixed + waiting.other) };
+
   const actual: Record<string, number> = {};
   for (const i of incomes ?? []) actual[i.member_id] = (actual[i.member_id] ?? 0) + i.amount_cents;
   const expected: Record<string, number> = Object.fromEntries(pi.map((r) => [r.member_id, r.expected_cents]));
@@ -109,7 +117,7 @@ export async function loadPlan(supabase: SupabaseClient, spaceId: string, month:
   return {
     month, plan: planId ? { id: planId, status: plan?.status ?? "active", notes: plan?.notes ?? previous?.notes ?? null } : null,
     members: members ?? [], funds: funds ?? [],
-    expected, actual, allocations,
+    expected, actual, allocations, pending: pendingCharges,
     spentByFund, uncategorized: sums.get(null) ?? 0, totalSpent, configured: hasSplit(pa), income, paydays,
     copiedFrom: continues ? previous.month : plan?.copied_from ?? null, hasPrevious: !!previous || hasSplit(pa),
   };

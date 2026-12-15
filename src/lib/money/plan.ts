@@ -108,7 +108,7 @@ export function sumByFund(
   return out;
 }
 
-export type OutlookFund = { kind: string; planned: Cents; spent: Cents };
+export type OutlookFund = { kind: string; planned: Cents; spent: Cents; pending?: Cents };
 export type MonthOutlook = { income: Cents; spent: Cents; pendingFixed: Cents; pendingVariable: Cents; projectedLeftover: Cents };
 
 /**
@@ -116,10 +116,12 @@ export type MonthOutlook = { income: Cents; spent: Cents; pendingFixed: Cents; p
  * ingresos − gastado − lo que queda previsto de gastos fijos − lo que queda previsto de gasto variable.
  * El ahorro, la inversión, los imprevistos y la aportación no son gastos: no restan.
  */
-export function monthOutlook(income: Cents, spentTotal: Cents, funds: readonly OutlookFund[]): MonthOutlook {
-  const left = (f: OutlookFund) => Math.max(0, f.planned - f.spent);
-  const pendingFixed = funds.filter((f) => f.kind === "fixed").reduce((a, f) => a + left(f), 0);
-  const pendingVariable = funds.filter((f) => ["variable", "leisure", "other"].includes(f.kind)).reduce((a, f) => a + left(f), 0);
+export function monthOutlook(income: Cents, spentTotal: Cents, funds: readonly OutlookFund[], unassigned: { fixed: Cents; other: Cents } = { fixed: 0, other: 0 }): MonthOutlook {
+  // Los cargos «Pendiente» del mes restan aunque el fondo no los prevea; si ya entran en lo que queda del fondo, no cuentan dos veces
+  const spending = (f: OutlookFund) => ["fixed", "variable", "leisure", "other"].includes(f.kind);
+  const left = (f: OutlookFund) => Math.max(spending(f) ? f.planned - f.spent : 0, f.pending ?? 0, 0);
+  const pendingFixed = funds.filter((f) => f.kind === "fixed").reduce((a, f) => a + left(f), 0) + unassigned.fixed;
+  const pendingVariable = funds.filter((f) => f.kind !== "fixed").reduce((a, f) => a + left(f), 0) + unassigned.other;
   return { income, spent: spentTotal, pendingFixed, pendingVariable, projectedLeftover: income - spentTotal - pendingFixed - pendingVariable };
 }
 

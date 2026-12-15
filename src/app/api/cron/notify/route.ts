@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { addMonths, monthStart, summarizeFund } from "@/lib/money";
 import { displayName } from "@/lib/system-names";
-import { daysBetween, fixedExpensePayload, usersForExpense } from "@/lib/fixed-advance";
+import { daysBetween, fixedExpensePayload, overduePayload, usersForExpense } from "@/lib/fixed-advance";
 import { isCronAuthorized } from "@/lib/security/cron";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPlan } from "@/server/plan";
@@ -42,6 +42,17 @@ export async function GET(request: NextRequest) {
     for (const r of due ?? []) {
       const daysLeft = daysBetween(today, r.next_run);
       await notify(usersForExpense(r.remind_days, adv, dueUsers.get(r.space_id) ?? [], daysLeft), "fixed_tomorrow", fixedExpensePayload(r.description, daysLeft), `${r.id}:${r.next_run}`);
+    }
+
+    // Cargos vencidos que siguen «Pendiente»: un aviso por cargo, sin importes (`ref` evita repetirlo)
+    const weekAgo = new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+    const { data: late } = await admin.from("planned_charges").select("id, space_id, description, recurring_expenses(remind_days)")
+      .is("expense_id", null).eq("skipped", false).gte("due_on", weekAgo).lt("due_on", today).limit(2000);
+    const lateUsers = new Map<string, string[]>();
+    for (const c of late ?? []) {
+      if ((c.recurring_expenses as unknown as { remind_days: number | null } | null)?.remind_days === 0) continue;
+      if (!lateUsers.has(c.space_id)) lateUsers.set(c.space_id, await usersOf(c.space_id));
+      await notify(lateUsers.get(c.space_id)!, "fixed_tomorrow", overduePayload(c.description), `vencido:${c.id}`);
     }
 
     // Día de cobro: un aviso por cada ingreso que se repite apuntado hoy, sin importes

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { admin, e2eConfigured, login, newUser, personalOf, removeUsers, seedExpense, seedPlan, type TestUser } from "./helpers";
-import { rowAction, swipe, swipeRow } from "./swipe-helpers";
+import { options, rowAction, swipe, swipeRow } from "./swipe-helpers";
 
 test.skip(!e2eConfigured, "Faltan las claves de pruebas");
 test.use({ serviceWorkers: "block" });
@@ -73,10 +73,12 @@ for (const [where, path] of [["Plan → Fijos", "/plan?vista=fijos"], ["Calendar
   });
 }
 
-test("gasto fijo en el día del Calendario", async ({ page, isMobile }) => {
+test("gasto fijo en el Calendario: a la izquierda se salta el mes, no se borra la regla", async ({ page, isMobile }) => {
   const id = await fixed("Gimnasio de Leo");
   await open(page, "/calendario");
-  await deleteUndoDelete(page, isMobile, "Gimnasio de Leo", "Gasto fijo borrado", "recurring_expenses", id);
+  await rowAction(page, isMobile, "Gimnasio de Leo", "Saltar");
+  await expect(page.getByRole("article", { name: "Gimnasio de Leo" })).toContainText("Saltado");
+  expect(await count("recurring_expenses", id)).toBe(1);
 });
 
 test("ingreso: desde la lista y desde su botón", async ({ page, isMobile }) => {
@@ -169,7 +171,8 @@ test("préstamo: «Pagado», borrar una devolución y borrar con confirmación s
   const loan = async (person: string) => insert("loans", { user_id: ana.id, direction: "lent", person_name: person, amount_cents: 5000, loan_date: today() });
   const paid = await loan("Marta"), plain = await loan("Nico");
   await open(page, "/prestamos");
-  await rowAction(page, isMobile, "Marta", "Pagado");
+  await options(page, "Marta").first().click();
+  await swipeRow(page, "Marta").getByRole("button", { name: "Pagado", exact: true }).click();
   await expect(page.getByText("Devueltos (1)")).toBeVisible();
   const repayment = (await admin().from("loan_repayments").select("id, amount_cents").eq("loan_id", paid).single()).data!;
   expect(repayment.amount_cents).toBe(5000);
@@ -181,7 +184,6 @@ test("préstamo: «Pagado», borrar una devolución y borrar con confirmación s
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("las devoluciones apuntadas");
   await dialog.getByRole("button", { name: "Cancelar" }).click();
-  await swipeRow(page, "Marta").locator("summary").click();
   await deleteUndoDelete(page, isMobile, /^(Borrar)?\d{1,2} \w{3}/, "Devolución borrada", "loan_repayments", repayment.id as string);
   expect(await count("loans", paid)).toBe(1);
 });

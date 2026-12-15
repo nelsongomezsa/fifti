@@ -16,6 +16,7 @@ import { loadSpaceBalance } from "@/server/balance";
 import { Suspense } from "react";
 import { ChangeLine, ChartCard } from "@/components/home/Deferred";
 import { upcomingCharges } from "@/lib/calendar";
+import { loadUpcomingStored } from "@/server/charges";
 import { AnimatedMoney } from "@/components/ui/AnimatedMoney";
 import { weeklyBudget } from "@/lib/weekly";
 import { PayrollSplitCard } from "@/components/accounts/PayrollSplitCard";
@@ -71,7 +72,8 @@ export default async function HomePage() {
   const { data: myRole } = await supabase.from("space_members").select("role").eq("space_id", active.id).eq("user_id", user.id).maybeSingle();
   const canEditCharges = !!myRole && myRole.role !== "guest";
   const todayIso = new Date().toISOString().slice(0, 10);
-  const upcoming = upcomingCharges((recRows ?? []).map((r) => ({ id: r.id, description: r.description, amountCents: r.amount_cents, frequency: r.frequency, day: r.day, day2: r.day2, nextRun: r.next_run, spaceId: active.id })), [], todayIso, 30, new Set((skipRows ?? []).map((k) => `${k.recurring_id}|${k.skip_on}`))).slice(0, 3);
+  const stored = await loadUpcomingStored(supabase, todayIso, new Date(Date.parse(`${todayIso}T00:00:00Z`) + 30 * 86400000).toISOString().slice(0, 10), active.id);
+  const upcoming = upcomingCharges((recRows ?? []).map((r) => ({ id: r.id, description: r.description, amountCents: r.amount_cents, frequency: r.frequency, day: r.day, day2: r.day2, nextRun: r.next_run, spaceId: active.id })), [], todayIso, 30, new Set([...(skipRows ?? []).map((k) => `${k.recurring_id}|${k.skip_on}`), ...stored.taken]), stored.pending).slice(0, 3);
   const whenLabel = (iso: string) => { const d = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000); return d === 0 ? x("Hoy") : d === 1 ? x("Mañana") : new Date(`${iso}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", timeZone: "UTC" }); };
   const monthName = new Date(`${o.month}T00:00:00Z`).toLocaleDateString(locale, { month: "long", timeZone: "UTC" });
   const pctText = (bp: number) => `${(bp / 100).toFixed(0)} %`;
@@ -225,7 +227,7 @@ export default async function HomePage() {
               const d = new Date(`${c.date}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", timeZone: "UTC" });
               return (
                 <li key={`${c.id}-${c.date}`}>
-                  <ChargeRow recurringId={c.id} name={c.label} canEdit={canEditCharges}>
+                  <ChargeRow recurringId={c.kind === "fijo" ? c.id : undefined} name={c.label} canEdit={canEditCharges}>
                     <div className="flex min-h-11 items-center gap-3 bg-surface text-sm">
                       <CategoryIcon systemName={cat?.system_key} color={cat?.funds?.color} size={36} />
                       <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.label}</span><span className="block text-xs text-ink-3">{whenLabel(c.date) === d ? d : `${whenLabel(c.date)} · ${d}`}</span></span>

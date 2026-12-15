@@ -27,6 +27,10 @@ type Props = {
   /** Borrado con diálogo propio (cuentas, categorías) */
   dialog?: (close: () => void) => React.ReactNode;
   secondary?: SecondaryAction;
+  /** Otra acción a la izquierda en lugar de «Borrar» (p. ej. «Saltar») */
+  left?: { label: string; run: () => void };
+  /** Más opciones solo en el menú «⋯» */
+  extra?: { label: string; run: () => Promise<{ ok: boolean; error?: string } | void> };
   children: React.ReactNode;
 };
 
@@ -39,7 +43,7 @@ let closeOpenRow: (() => void) | null = null;
  *
  * Deshacer: no se envía nada al servidor hasta que pasan los 5 s (o se sale de la pantalla). Si se cierra la app antes, el borrado se cancela.
  */
-export function SwipeRow({ id, name, kind, confirm, dialog, secondary, children }: Props) {
+export function SwipeRow({ id, name, kind, confirm, dialog, secondary, left, extra, children }: Props) {
   const x = useTx();
   const router = useRouter();
   const [dx, setDx] = useState(0);
@@ -54,7 +58,7 @@ export function SwipeRow({ id, name, kind, confirm, dialog, secondary, children 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef(false);
 
-  const canDelete = !!kind || !!dialog;
+  const canDelete = !!kind || !!dialog || !!left;
   const close = useCallback(() => { setDx(0); setMenu(false); }, []);
   const claim = () => { if (closeOpenRow && closeOpenRow !== close) closeOpenRow(); closeOpenRow = close; };
 
@@ -96,6 +100,7 @@ export function SwipeRow({ id, name, kind, confirm, dialog, secondary, children 
 
   const remove = () => {
     close(); setError(null);
+    if (left) { left.run(); return; }
     if (dialog || confirm) { setAsking(true); return; }
     announceDelete();
     setState("removed"); pending.current = true;
@@ -173,7 +178,7 @@ export function SwipeRow({ id, name, kind, confirm, dialog, secondary, children 
     <div ref={root} data-swipe-row className="relative">
       <div className="flex items-stretch gap-1">
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-card">
-          {dx < 0 && <button type="button" onClick={remove} className={`${side} right-0 bg-over text-on-accent`} style={{ width: Math.max(REVEAL, -dx) }}>{x("Borrar")}</button>}
+          {dx < 0 && <button type="button" onClick={remove} className={`${side} right-0 ${left ? "bg-track text-ink" : "bg-over text-on-accent"}`} style={{ width: Math.max(REVEAL, -dx) }}>{left?.label ?? x("Borrar")}</button>}
           {dx > 0 && secondary && <button type="button" onClick={() => void runSecondary()} className={`${side} left-0 bg-surface-2 text-ink`} style={{ width: Math.max(REVEAL, dx) }}>{secondary.label}</button>}
           <div data-swipe-content className={`relative touch-pan-y bg-bg ${dragging ? "" : "transition-transform duration-150 ease-out motion-reduce:transition-none"}`} style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={onClickCapture}>
@@ -190,7 +195,8 @@ export function SwipeRow({ id, name, kind, confirm, dialog, secondary, children 
               ? <Link href={secondary.href} onClick={close} className={item}>{secondary.label}</Link>
               : <button type="button" onClick={() => void runSecondary()} className={item}>{secondary.label}</button>}</li>
           )}
-          {canDelete && <li><button type="button" onClick={remove} className={`${item} text-over-text`}>{x("Borrar")}</button></li>}
+          {extra && <li><button type="button" onClick={() => { close(); void Promise.resolve(extra.run()).then((r) => { if (r && !r.ok) fail(r.error); else router.refresh(); }).catch(() => fail()); }} className={item}>{extra.label}</button></li>}
+          {canDelete && <li><button type="button" onClick={remove} className={`${item} ${left ? "" : "text-over-text"}`}>{left?.label ?? x("Borrar")}</button></li>}
         </ul>
       )}
       {error && <p role="alert" className="mt-1 text-center text-xs text-over-text">{error}</p>}

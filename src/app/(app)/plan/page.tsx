@@ -56,7 +56,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const me = d.members.find((m) => m.user_id === user.id);
   const canEdit = !!me && me.role !== "guest" && d.plan?.status !== "closed";
   const label = new Date(`${month}T00:00:00Z`).toLocaleDateString(x.locale, { month: "long", year: "numeric", timeZone: "UTC" });
-  const outlook = monthOutlook(d.income, d.totalSpent, rows.map(({ f, row }) => ({ kind: f.kind, planned: row.planned, spent: row.spent })));
+  const outlook = monthOutlook(d.income, d.totalSpent, rows.map(({ f, row }) => ({ kind: f.kind, planned: row.planned, spent: row.spent, pending: d.pending.byFund[f.id] ?? 0 })), d.pending);
   const expectedTotal = Object.values(d.expected).reduce((a, b) => a + b, 0);
   const actualTotal = Object.values(d.actual).reduce((a, b) => a + b, 0);
 
@@ -151,6 +151,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             { label: x("Gastado este mes"), cents: d.totalSpent },
           ]} />
 
+          {d.pending.total > 0 && (
+            <Link href="/calendario" className="flex min-h-11 items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 text-sm text-ink-2">
+              <span>{x("Pendiente de pagar este mes")}</span><span className="money font-mono text-ink">{formatMoney(d.pending.total, cur, x.locale)}</span>
+            </Link>
+          )}
+
           <h2 className="text-lg font-semibold">{x("Tus partidas")}</h2>
           <ul className="flex flex-col gap-3">
             {rows.map(({ f, row }) => {
@@ -168,6 +174,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <span>{x("Gastado")} {formatMoney(row.spent, cur, x.locale)} {x("de")} {formatMoney(row.planned, cur, x.locale)}</span>
                       <span className={over ? "text-over-text" : ""}>{over ? x("Te has pasado") : x("Quedan")} {formatMoney(Math.abs(row.remaining), cur, x.locale)}</span>
                     </span>
+                    {(d.pending.byFund[f.id] ?? 0) > 0 && <span className="money mt-1 block font-mono text-xs text-ink-3">{x("Pendiente de pagar")} {formatMoney(d.pending.byFund[f.id]!, cur, x.locale)}</span>}
                   </Link>
                   </FundRow>
                 </li>

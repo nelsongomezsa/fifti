@@ -60,12 +60,15 @@ export function occurrenceNumber(r: Pick<RecurringLite, "frequency" | "nextRun" 
 /** Quién paga el cobro nº `n` con turnos: la rotación gira desde la posición guardada. */
 export const rotationPayer = (rotation: string[], pos: number, n: number): string | null => (rotation.length > 1 ? rotation[(pos + n) % rotation.length]! : null);
 
-export type UpcomingCharge = { date: string; label: string; cents: number; spaceId: string; kind: "fijo" | "meta"; id?: string };
+export type UpcomingCharge = { date: string; label: string; cents: number; spaceId: string; kind: "fijo" | "meta" | "previsto"; id?: string };
 
 const addDaysIso = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
-/** Próximos cobros: todos los de gastos fijos (y pagos de metas) que caen entre hoy y hoy + `days`, por orden de fecha. */
-export function upcomingCharges(recurring: (RecurringLite & { spaceId: string })[], milestones: { date: string; label: string; cents: number; spaceId: string }[], todayIso: string, days = 30, skips: ReadonlySet<string> = new Set()): UpcomingCharge[] {
+/**
+ * Próximos cobros: todos los de gastos fijos (y pagos de metas) que caen entre hoy y hoy + `days`, por orden de fecha.
+ * `skips`: fechas de gastos fijos que no salen (saltadas o ya guardadas); `extra`: cargos guardados que faltan por pagar.
+ */
+export function upcomingCharges(recurring: (RecurringLite & { spaceId: string })[], milestones: { date: string; label: string; cents: number; spaceId: string }[], todayIso: string, days = 30, skips: ReadonlySet<string> = new Set(), extra: UpcomingCharge[] = []): UpcomingCharge[] {
   const end = addDaysIso(todayIso, days);
   const out: UpcomingCharge[] = [];
   const first = `${todayIso.slice(0, 7)}-01`;
@@ -75,6 +78,7 @@ export function upcomingCharges(recurring: (RecurringLite & { spaceId: string })
     for (const m of months) for (const date of projectRecurring(r, m)) if (date >= todayIso && date <= end && !skips.has(`${r.id}|${date}`)) out.push({ date, label: r.description, cents: r.amountCents, spaceId: r.spaceId, kind: "fijo", id: r.id });
   }
   for (const m of milestones) if (m.date >= todayIso && m.date <= end) out.push({ ...m, kind: "meta" });
+  for (const c of extra) if (c.date >= todayIso && c.date <= end) out.push(c);
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 }
 

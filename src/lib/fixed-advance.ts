@@ -24,3 +24,10 @@ export const fixedExpensePayload = (name: string, daysLeft: number): ((t: Transl
   body: `${t("Vence")} «${name.slice(0, 60)}» ${daysLeft <= 1 ? t("mañana") : daysLeft === 3 ? t("en 3 días") : t("en 7 días")}.`,
   url: "/calendario",
 });
+
+/** Un cargo que venció y sigue pendiente: el nombre, sin importe. */
+export const overduePayload = (name: string): ((t: Translate) => PushPayload) => (t) => ({
+  title: "Fifti",
+  body: `«${name.slice(0, 60)}» ${t("sigue pendiente de pago.")}`,
+  url: "/calendario",
+});

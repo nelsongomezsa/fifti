@@ -5,6 +5,7 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { useTx } from "@/i18n/tx-client";
 import { nextOccurrence, type NewFrequency } from "@/lib/calendar";
+import { pastThisMonth } from "@/lib/charges";
 import { currencySymbol, formatMoney, parseToCents } from "@/lib/money";
 import { suggestCategory } from "@/lib/nl/parse";
 import { matchRule, type CategoryRule } from "@/lib/rules/match";
@@ -20,7 +21,7 @@ const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 const FIELD = "min-h-12 w-full rounded-card border border-border bg-surface px-4 text-base text-ink placeholder:text-ink-3";
 
 /** Nuevo gasto fijo: importe grande, concepto con categoría sugerida, frecuencia, día de pago tocando un número y próximo pago calculado. */
-export function NewFixedExpense({ spaceId, currency, categories, rules, notify, initial, accounts = [] }: { currency: string; accounts?:{ id: string; name: string; isDefault: boolean }[]; spaceId: string; categories: { id: string; name: string }[]; rules: CategoryRule[]; notify: { on: boolean; days: number }; initial?: { id: string; description: string; cents: number; freq: NewFrequency; day: number; day2?: number; category: string; remindDays?: number | null } }) {
+export function NewFixedExpense({ spaceId, currency, categories, rules, notify, initial, accounts = [] }: { currency: string; accounts?:{ id: string; name: string; isDefault: boolean }[]; spaceId: string; categories: { id: string; name: string }[]; rules: CategoryRule[]; notify: { on: boolean; days: number }; initial?: { id: string; description: string; cents: number; freq: NewFrequency; day: number; day2?: number; category: string; remindDays?: number | null; autoPay?: boolean } }) {
   const x = useTx();
   const router = useRouter();
   const today = new Date().toISOString().slice(0, 10);
@@ -37,6 +38,8 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
   const [delError, setDelError] = useState<string | null>(null);
   const [accountId, setAccountId] = useState(() => accounts.find((a) => a.isDefault)?.id ?? "");
   const [state, formAction, pending] = useActionState(saveRecurring, {});
+  const [autoPay, setAutoPay] = useState(initial?.autoPay ?? false);
+  const [past, setPast] = useState<"none" | "pending" | "paid">("none");
 
   // Nulo = sin ajuste propio: sigue lo que diga Notificaciones y no se manda al guardar
   const [remind, setRemind] = useState<number | null>(initial?.remindDays ?? null);
@@ -48,6 +51,8 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
   const first = Math.min(day, day2), second = Math.max(day, day2);
   const twiceOk = freq !== "semimonthly" || (first !== second && first <= 27);
   const next = freq === "semimonthly" ? nextOccurrence(freq, first, today, month, second) : nextOccurrence(freq, day, today, month);
+  // Días de este mes en los que ya habría tocado (solo al crearlo)
+  const passed = initial || !twiceOk ? [] : pastThisMonth(freq, freq === "semimonthly" ? first : day, today, second, month);
   const nextLabel = new Date(`${next}T00:00:00Z`).toLocaleDateString(x.locale, { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
   const every = FREQS.find((f) => f.id === freq)!.every;
   const valid = cents > 0 && description.trim().length > 0 && twiceOk;
@@ -83,6 +88,8 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
 
   const submit = () => {
     const fd = new FormData();
+    fd.set("autoPay", autoPay ? "1" : "0");
+    if (passed.length > 0 && past !== "none") fd.set("past", past);
     if (initial) fd.set("id", initial.id);
     if (accounts.length > 0) fd.set("accountId", accountId);
     fd.set("spaceId", spaceId); fd.set("description", description.trim()); fd.set("amount", amount); fd.set("frequency", freq);
@@ -157,6 +164,28 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
         <p className="text-sm text-ink-2" aria-live="polite">{x("Próximo pago")}: <strong className="text-ink first-letter:uppercase">{nextLabel}</strong></p>
       </div>
 
+      {passed.length > 0 && (
+        <fieldset className="flex flex-col rounded-card border border-border bg-surface px-4 py-2">
+          <legend className="sr-only">{x("Días de este mes que ya han pasado")}</legend>
+          <p aria-hidden className="pt-1 text-sm font-medium">{x("Este mes ya habría tocado:")} {passed.map((d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(x.locale, { day: "numeric", month: "short", timeZone: "UTC" })).join(", ")}</p>
+          {([["none", x("Empezar el mes que viene o en el próximo pago")], ["pending", x("Cuentan: están pendientes")], ["paid", x("Cuentan: ya están pagados")]] as const).map(([value, text]) => (
+            <label key={value} className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="radio" name="past" checked={past === value} onChange={() => setPast(value)} className="size-5 accent-[var(--accent)]" />{text}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      <fieldset className="flex flex-col rounded-card border border-border bg-surface px-4 py-2">
+        <legend className="sr-only">{x("Al llegar el día")}</legend>
+        <p aria-hidden className="pt-1 text-sm font-medium">{x("Al llegar el día")}</p>
+        {([[false, x("Esperar a que lo marque yo")], [true, x("Marcarlo pagado solo el día que toca")]] as const).map(([value, text]) => (
+          <label key={String(value)} className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="radio" name="autoPay" checked={autoPay === value} onChange={() => setAutoPay(value)} className="size-5 accent-[var(--accent)]" />{text}
+          </label>
+        ))}
+      </fieldset>
+
       {accounts.length > 1 && (
         <label className="flex min-h-14 items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 text-sm font-medium">{x("Cuenta")}
           <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="min-h-11 max-w-[60%] rounded-card border border-border bg-surface-2 px-3 text-ink">
@@ -187,7 +216,7 @@ export function NewFixedExpense({ spaceId, currency, categories, rules, notify, 
             <button type="button" onClick={() => setConfirmDel(true)} className="min-h-12 w-full rounded-full border border-over font-semibold text-over-text">{x("Borrar gasto fijo")}</button>
           ) : (
             <div role="alertdialog" aria-label={x("¿Borrar este gasto fijo?")} className="flex flex-col gap-3">
-              <p className="text-sm text-ink-2">{x("¿Borrar este gasto fijo?")} {x("Dejará de apuntarse cada mes. Los gastos ya apuntados se conservan.")}</p>
+              <p className="text-sm text-ink-2">{x("¿Borrar este gasto fijo?")} {x("Dejará de salir en el calendario, también lo que esté pendiente. Los gastos ya apuntados se conservan.")}</p>
               {delError && <p role="alert" className="text-sm text-over-text">{delError}</p>}
               <div className="flex gap-2">
                 <button type="button" disabled={deleting} onClick={() => setConfirmDel(false)} className="min-h-12 flex-1 rounded-full border border-border font-semibold">{x("Cancelar")}</button>

@@ -75,7 +75,7 @@ export async function loadOverview(supabase: SupabaseClient, spaceId: string, ki
     ...summarizeFund(f.id, (plan.allocations[f.id]?.planned ?? 0) + (plan.allocations[f.id]?.carry ?? 0), plan.spentByFund[f.id] ?? 0),
     name: f.name, color: f.color, kind: f.kind,
   }));
-  const outlook = monthOutlook(income, spent, funds);
+  const outlook = monthOutlook(income, spent, funds.map((f) => ({ ...f, pending: plan.pending.byFund[f.fundId] ?? 0 })), plan.pending);
   const full = (m: string) => { const n = new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "long", timeZone: "UTC" }); return n.charAt(0).toLocaleUpperCase(locale) + n.slice(1); };
   const label = (m: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", timeZone: "UTC" }).replace(".", "");
   return {

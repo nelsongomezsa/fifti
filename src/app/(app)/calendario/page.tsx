@@ -5,7 +5,8 @@ import { ChargeRow } from "@/components/calendar/ChargeRow";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { getTx } from "@/i18n/tx";
-import { occurrenceNumber, projectRecurring, rotationPayer, upcomingCharges } from "@/lib/calendar";
+import { upcomingCharges } from "@/lib/calendar";
+import { loadMonthCharges, loadUpcomingStored } from "@/server/charges";
 import { addMonths, formatMoney, isMonthStart, monthStart } from "@/lib/money";
 import { displayName } from "@/lib/system-names";
 import { pendingPaydays, type PayFrequency } from "@/lib/paydays";
@@ -45,9 +46,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     user.is_anonymous ? Promise.resolve({ data: null }) : supabase.from("notification_prefs").select("fixed_tomorrow, fixed_advance_days").maybeSingle(),
     supabase.from("recurring_skips").select("recurring_id, skip_on"),
     proximos ? Promise.resolve(null) : Promise.all([
-      supabase.from("recurring_expenses").select("id, description, amount_cents, frequency, day, day2, next_run, rotation, rotation_pos, categories(system_key, name, funds(color))").eq("space_id", active.id).eq("active", true),
+      loadMonthCharges(supabase, active.id, month, todayIso),
       supabase.from("space_members").select("id, user_id, display_name, role").eq("space_id", active.id),
       supabase.from("goal_milestones").select("name, due_on, amount_cents, paid").eq("space_id", active.id).eq("paid", false).gte("due_on", month).lt("due_on", monthEnd),
+      supabase.from("categories").select("id, system_key, name, funds(color)").eq("space_id", active.id),
     ]),
   ]);
   const advance = prefs && prefs.fixed_tomorrow === false ? 0 : (prefs?.fixed_advance_days ?? 1);
@@ -60,9 +62,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       supabase.from("goal_milestones").select("space_id, name, due_on, amount_cents").eq("paid", false).gte("due_on", todayIso).lte("due_on", end),
     ]);
     const catOf = new Map((recAll ?? []).map((r) => [r.id, r.categories as unknown as Cat]));
+    const stored = await loadUpcomingStored(supabase, todayIso, end);
     const list = upcomingCharges(
       (recAll ?? []).map((r) => ({ id: r.id, description: r.description, amountCents: r.amount_cents, frequency: r.frequency, day: r.day, day2: r.day2, nextRun: r.next_run, spaceId: r.space_id })),
-      (milesAll ?? []).map((m) => ({ date: m.due_on as string, label: m.name, cents: m.amount_cents, spaceId: m.space_id })), todayIso, 30, skips);
+      (milesAll ?? []).map((m) => ({ date: m.due_on as string, label: m.name, cents: m.amount_cents, spaceId: m.space_id })), todayIso, 30, new Set([...skips, ...stored.taken]), stored.pending);
     const bubble = (id: string) => { const s = spaces.find((q) => q.id === id); return !s ? "—" : s.kind === "personal" ? x("Personal") : s.name; };
     const { data: roles } = await supabase.from("space_members").select("space_id, role").eq("user_id", user.id);
     const canEditIn = new Set((roles ?? []).filter((r) => r.role !== "guest").map((r) => r.space_id));
@@ -116,7 +119,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-3 py-3 text-sm">
                       <CategoryIcon systemName={cat?.system_key} color={cat?.funds?.color} />
                       <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.label}</span>
-                        <span className="block truncate text-xs text-ink-3">{new Date(`${c.date}T00:00:00Z`).toLocaleDateString(x.locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · {bubble(c.spaceId)}{c.kind === "meta" ? ` · ${x("pago de meta")}` : ""}</span></span>
+                        <span className="block truncate text-xs text-ink-3">{new Date(`${c.date}T00:00:00Z`).toLocaleDateString(x.locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · {bubble(c.spaceId)}{c.kind === "meta" ? ` · ${x("pago de meta")}` : c.kind === "previsto" ? ` · ${x("previsto")}` : ""}</span></span>
                       <span className="money shrink-0 font-mono">{formatMoney(c.cents, currencyOf(c.spaceId), x.locale)}</span>
                     </div>
                   </ChargeRow>
@@ -129,16 +132,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [{ data: rec }, { data: mem }, { data: miles }] = monthData!;
+  const [charges, { data: mem }, { data: miles }, { data: cats }] = monthData!;
   const incomes = await loadIncomeRules(supabase, active.id);
+  const catById = new Map((cats ?? []).map((c) => [c.id as string, c as unknown as Cat]));
   const events: CalEvent[] = [
-    ...(rec ?? []).flatMap((r) => projectRecurring({ id: r.id, description: r.description, amountCents: r.amount_cents, frequency: r.frequency, day: r.day, day2: r.day2, nextRun: r.next_run }, month)
-      .map((date) => {
-        const who = rotationPayer(r.rotation ?? [], r.rotation_pos, occurrenceNumber({ frequency: r.frequency, nextRun: r.next_run, day: r.day, day2: r.day2 }, date));
-        const cat = r.categories as unknown as Cat;
-        return { date, label: r.description, cents: r.amount_cents, kind: "fijo" as const, payer: who ? mem?.find((m) => m.id === who)?.display_name : undefined, sysName: cat?.system_key ?? null, color: cat?.funds?.color,
-          recurringId: r.id, categoryName: cat ? displayName(x, cat.name, cat.system_key) : undefined, skipped: skips.has(`${r.id}|${date}`) };
-      })),
+    ...charges.map((c) => {
+      const cat = c.categoryId ? catById.get(c.categoryId) : null;
+      const payer = active.kind !== "personal" && c.payerId ? mem?.find((m) => m.id === c.payerId)?.display_name : undefined;
+      return { date: c.date, label: c.label, cents: c.cents, kind: c.recurringId ? ("fijo" as const) : ("previsto" as const), payer, sysName: cat?.system_key ?? null, color: cat?.funds?.color,
+        chargeId: c.id, recurringId: c.recurringId, status: c.status, overdue: c.overdue, categoryName: cat ? displayName(x, cat.name, cat.system_key) : undefined };
+    }),
     ...(miles ?? []).map((m) => ({ date: m.due_on as string, label: m.name, cents: m.amount_cents, kind: "meta" as const, color: "#A78BFA" })),
     // Los cobros que aún no han llegado (los saltados se ven tachados, para poder recuperarlos)
     ...incomes.rules.flatMap((r) => pendingPaydays(r, month).map((date) => ({
@@ -161,10 +164,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <span className="font-semibold first-letter:uppercase">{label}</span>
         <Link prefetch href={`/calendario?mes=${addMonths(month, 1)}`} aria-label={x("Mes siguiente")} className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border">›</Link>
       </div>
-      {(rec ?? []).length === 0 && events.length === 0 && (
+      {events.length === 0 && (
         <EmptyState title={x("Aún no hay gastos fijos")} text={x("Apunta alquiler, luz o suscripciones una vez y verás aquí cuándo toca pagar cada uno, con aviso antes de que lleguen.")} actionLabel={x("Añadir gasto fijo")} href="/fijos/nuevo" />
       )}
-      <CalendarMonth key={month} currency={active.currency} label={label}offset={offset} days={days} events={events} todayDay={month === monthStart(new Date()) ? new Date().getUTCDate() : null} advanceDays={advance} canEdit={(mem ?? []).some((m) => m.user_id === user.id && m.role !== "guest")} />
+      <CalendarMonth key={month} month={month} currency={active.currency} label={label} offset={offset} days={days} events={events} todayDay={month === monthStart(new Date()) ? new Date().getUTCDate() : null} advanceDays={advance} canEdit={(mem ?? []).some((m) => m.user_id === user.id && m.role !== "guest")} />
     </section>
   );
 }
